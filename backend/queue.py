@@ -1,0 +1,130 @@
+"""Idempotent event ingestion and recovery from missed file notifications."""
+import hashlib
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from typing import Literal
+
+from .common import REC, TZ, db, now
+from .library import inside
+from .recorder import Body
+
+api=APIRouter()
+# Built-in BililiveRecorder 2.x naming pattern, including its millisecond suffix.
+PATTERN=re.compile(r"^(\d+)-([^/]+)/录制-\1-(\d{8}-\d{6}-\d{3})-(.*)\.flv$")
+
+def job_key(session):
+    return hashlib.sha256(session.encode()).hexdigest()[:24]
+
+def register(path, session, rid, owner, title, started, closed):
+    source=inside(REC,path)
+    if source.suffix.lower()!='.flv' or source!=REC/path or len(Path(path).parts)!=2:
+        raise HTTPException(400,'无效录制路径')
+    key = job_key(session)
+    stamp = time.time()
+    size = source.stat().st_size if source.is_file() else 0
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        existing=c.execute('SELECT * FROM clips WHERE path=?',(path,)).fetchone()
+        if existing:
+            if closed and not existing['closed']:
+                c.execute('UPDATE clips SET closed=1,stamp=?,bytes=? WHERE path=?',(stamp,size,path))
+            return existing['job_id']
+        prev=c.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone()
+        if prev and prev['status']!='collecting':
+            # A truly late fragment should not change a completed timeline.
+            key=job_key(session+path)
+        c.execute("""INSERT OR IGNORE INTO jobs(id,room_id,title,owner,started_at,status,stage,
+                     progress,updated_at) VALUES(?,?,?,?,?,'collecting','正在录制',0,?)""",
+                  (key,rid,title or '未命名直播',owner or str(rid),started,now()))
+        c.execute("UPDATE jobs SET started_at=min(started_at,?),updated_at=? WHERE id=?",(started,now(),key))
+        c.execute('INSERT INTO clips VALUES(?,?,?,?,?)',(path,key,closed,stamp,size))
+    return key
+
+@api.post('/internal/recorder')
+def webhook(request:Request, event:dict):
+    if request.client.host!='127.0.0.1':
+        raise HTTPException(403)
+    kind=event.get('EventType')
+    if kind in ('FileOpening','FileClosed'):
+        data=event['EventData']
+        path=data['RelativePath'].replace('\\','/')
+        found=PATTERN.fullmatch(path)
+        started=(datetime.strptime(found[3],'%Y%m%d-%H%M%S-%f').replace(tzinfo=TZ).isoformat()
+                 if found else event.get('EventTimestamp',now()))
+        register(path,data['SessionId'],int(data['RoomId']),data.get('Name'),data.get('Title'),started,kind=='FileClosed')
+    return {'ok':True}
+
+def scan(active,quiet=100):
+    """Wait for a full quiet window even after FileClosed; handle interrupted sessions."""
+    with db() as c:
+        tracked={r['path']:r for r in c.execute("""SELECT clips.*,jobs.status,jobs.room_id
+          FROM clips JOIN jobs ON jobs.id=clips.job_id""")}
+    prior={}
+    for source in sorted(REC.glob('*/*.flv')):
+        path=str(source.relative_to(REC))
+        if source.is_symlink() or source.parent.is_symlink() or path in tracked:
+            continue
+        match=PATTERN.fullmatch(path)
+        if not match: continue
+        stat=source.stat()
+        rid=int(match[1])
+        if rid in active or time.time()-stat.st_mtime<quiet: continue
+        dt=datetime.strptime(match[3],'%Y%m%d-%H%M%S-%f').replace(tzinfo=TZ)
+        key='scan-'+path
+        if rid in prior and abs(dt.timestamp()-prior[rid][0])<120:
+            key=prior[rid][1]
+        prior[rid]=(stat.st_mtime,key)
+        register(path,key,rid,match[2],match[4],dt.isoformat(),True)
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        for job in c.execute("SELECT id,room_id FROM jobs WHERE status='collecting'").fetchall():
+            if job['room_id'] in active: continue
+            clips=c.execute("SELECT * FROM clips WHERE job_id=?",(job['id'],)).fetchall()
+            if not clips: continue
+            stable=True
+            for clip in clips:
+                path=inside(REC,clip['path'])
+                if not path.exists():
+                    stable=False
+                    if time.time()-clip['stamp']>3600:
+                        c.execute("UPDATE jobs SET status='failed',error='录制文件缺失',updated_at=? WHERE id=?",(now(),job['id']))
+                    continue
+                stat=path.stat()
+                if stat.st_size!=clip['bytes']:
+                    c.execute("UPDATE clips SET bytes=?,stamp=? WHERE path=?",(stat.st_size,time.time(),clip['path']))
+                    stable=False
+                if time.time()-max(clip['stamp'],stat.st_mtime)<quiet: stable=False
+            if stable:
+                c.execute("UPDATE jobs SET status='queued',stage='等待处理',updated_at=? WHERE id=?",(now(),job['id']))
+
+@api.get('/api/jobs')
+def jobs():
+    with db() as c:
+        return [dict(r) for r in c.execute("""SELECT j.id,j.title,j.owner,j.status,j.stage,j.progress,
+         j.error,j.updated_at,v.id video_id FROM jobs j LEFT JOIN videos v ON v.id=j.id
+         WHERE j.status!='collecting' ORDER BY j.updated_at DESC""")]
+
+class Retry(Body):
+    mode:Literal['all','subtitle','summary']='all'
+
+@api.post('/api/jobs/{key}/retry')
+def retry(key:str, data:Retry=Retry()):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        job=c.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone()
+        if not job: raise HTTPException(404,'任务不存在')
+        if job['status'] not in ('done','failed','review'):
+            raise HTTPException(409,'任务正在队列中')
+        if data.mode=='all':
+            sources=c.execute('SELECT path FROM clips WHERE job_id=?',(key,)).fetchall()
+            if not sources or any(not inside(REC,r[0]).is_file() for r in sources):
+                raise HTTPException(409,'原视频已按归档策略清理，可单独重新生成字幕或总结')
+        elif not c.execute("SELECT id FROM videos WHERE id=?",(key,)).fetchone():
+            raise HTTPException(409,'请先完成视频处理')
+        c.execute("""UPDATE jobs SET status='queued',stage='等待重试',progress=0,error='',updated_at=?,
+            mode=? WHERE id=?""",(now(),data.mode,key))
+    return {'ok':True}
