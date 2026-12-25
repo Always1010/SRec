@@ -46,6 +46,7 @@ def publish(meta, folder, info, status):
             (vid,meta['room_id'],meta['owner'],meta['title'],meta['started_at'],
              str(folder.relative_to(ARCHIVE)),info['duration'],encode(info.get('tags',[])),
              info.get('summary',''),status))
+        c.execute('INSERT OR REPLACE INTO questions VALUES(?,?)',(vid,encode(info.get('questions',[]))))
         c.execute('DELETE FROM search WHERE video_id=?',(vid,))
         c.executemany('INSERT INTO search VALUES(?,?,?,?)',index_rows(vid,meta['title'],info))
 
@@ -142,15 +143,10 @@ def delete_note(note_id:str):
 @api.get('/api/questions')
 def questions():
     with db() as c:
-        rows = c.execute("SELECT * FROM videos ORDER BY started_at DESC").fetchall()
-    out=[]
-    for row in rows:
-        try:
-            info=read_info(inside(ARCHIVE,row['folder']))
-        except (OSError,ValueError):
-            continue
-        out.extend(q|dict(video_id=row['id'],title=row['title'],owner=row['owner']) for q in info.get('questions',[]))
-    return out
+        rows = c.execute("""SELECT id,title,owner,items FROM videos JOIN questions
+                            ON videos.id=questions.video_id ORDER BY started_at DESC""")
+        return [q|dict(video_id=row['id'],title=row['title'],owner=row['owner'])
+                for row in rows for q in json.loads(row['items'])]
 
 @api.get('/api/search')
 def search(q:str=Query(max_length=120),danmaku:bool=False):

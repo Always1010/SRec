@@ -153,11 +153,19 @@ def execute(job):
 
 def main():
     from processor import ReviewRequired
-    logging.basicConfig(level=logging.INFO)
+    from .maintenance import backup
+    logging.basicConfig(level=logging.WARNING)
     init()
     with db() as c:
         c.execute("UPDATE jobs SET status='queued',stage='恢复中' WHERE status='running'")
+    next_backup=0
     while True:
+        if time.monotonic()>=next_backup:
+            next_backup=time.monotonic()+3600
+            try:
+                backup()
+            except Exception:
+                log.exception("备份失败，不影响录制和处理")
         try:
             active={r['room_id'] for r in rooms() if r['recording']}
             scan(active)

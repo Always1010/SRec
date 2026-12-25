@@ -45,6 +45,7 @@ def init():
           id TEXT PRIMARY KEY,room_id INTEGER,owner TEXT,title TEXT,started_at TEXT,
           folder TEXT UNIQUE,duration REAL,tags TEXT,summary TEXT,status TEXT,
           progress REAL DEFAULT 0,last_played TEXT,favorite INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS questions(video_id TEXT PRIMARY KEY REFERENCES videos(id),items TEXT);
         CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,
           video_id TEXT NOT NULL REFERENCES videos(id),time REAL,text TEXT,created_at TEXT);
         CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
