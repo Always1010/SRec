@@ -106,15 +106,10 @@ def add(data:AddRoom):
     if not match:
         raise HTTPException(422,'请输入 B 站直播间号或直播间链接')
     rid = int(match[1])
-    try:
-        with httpx.Client(timeout=8,trust_env=False) as client:
-            result = client.get('https://api.live.bilibili.com/room/v1/Room/room_init',params={'id':rid}).json()
-    except (ValueError,httpx.HTTPError) as e:
-        raise HTTPException(502,'暂时无法核对 B 站房间号') from e
-    if result.get('code')!=0 or not result.get('data',{}).get('room_id'):
-        raise HTTPException(422,'B 站未返回有效的直播间，请检查地址或稍后再试')
-    rid=int(result['data']['room_id'])
-    if any(r['room_id']==rid for r in rooms()):
+    # The recorder resolves both short and canonical IDs. Avoid a second, sometimes
+    # unavailable, direct Bilibili lookup that can reject a valid room before addRoom.
+    known = gql('{rooms{shortId roomConfig{roomId}}}')['rooms']
+    if any(rid in (r['shortId'], r['roomConfig']['roomId']) for r in known):
         raise HTTPException(409,'已经在监控列表中')
     return action('addRoom',rid)
 
