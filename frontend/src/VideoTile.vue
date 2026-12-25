@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bookmark, Clapperboard } from 'lucide-vue-next'
+import { Star, Clapperboard } from 'lucide-vue-next'
 import { date, duration, watchUrl, type Video } from './api'
 defineProps<{ video: Video; history?: boolean; busy?: boolean }>()
 defineEmits<{ favorite: [video: Video] }>()
@@ -21,7 +21,7 @@ defineEmits<{ favorite: [video: Video] }>()
     </a>
     <button class="icon save" :title="video.favorite ? '取消收藏' : '收藏录播'" :aria-label="video.favorite ? '取消收藏' : '收藏录播'"
       :aria-pressed="video.favorite" :disabled="busy" @click="$emit('favorite', video)">
-      <Bookmark :fill="video.favorite ? 'currentColor' : 'none'" />
+      <Star :fill="video.favorite ? 'currentColor' : 'none'" />
     </button>
   </article>
 </template>

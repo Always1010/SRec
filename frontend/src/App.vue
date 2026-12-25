@@ -12,10 +12,9 @@ const nav = [
 const pages = Object.fromEntries(Object.entries(import.meta.glob<Component>('./pages/*.vue')).map(([path, loader]) =>
   [path.split('/').pop()!.slice(0, -4).toLowerCase(), defineAsyncComponent(loader)]
 ))
-const playback = import.meta.glob<Component>('./Watch.vue')
-const Watch = playback['./Watch.vue'] && defineAsyncComponent(playback['./Watch.vue'])
+const Watch = defineAsyncComponent(() => import('./Watch.vue'))
 const hash = ref(location.hash.slice(1) || '/home')
-const url = computed(() => new URL('http://site' + (hash.value.startsWith('/') ? hash.value : '/home')))
+const url = computed(() => new URL(location.origin + (hash.value.startsWith('/') ? hash.value : '/home')))
 const path = computed(() => url.value.pathname.split('/')[1] || 'home')
 const params = computed(() => url.value.searchParams)
 const id = computed(() => {
@@ -76,7 +75,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Watch v-if="path === 'watch' && id && Watch" :key="id" :id="id" :start="start" @back="back" />
+  <Watch v-if="path === 'watch' && id" :key="id" :id="id" :start="start" @back="back" />
   <div v-else class="site">
     <header class="topbar">
       <div class="wrap top-inner">
@@ -88,7 +87,7 @@ onUnmounted(() => {
         </nav>
         <form role="search" class="global-search" @submit.prevent="search">
           <button type="submit" title="搜索" aria-label="搜索"><Search :size="18" /></button>
-          <input ref="searchInput" v-model="query" type="search" aria-label="全站搜索" placeholder="搜索录播、文稿、笔记…" />
+          <input ref="searchInput" v-model="query" type="search" maxlength="120" aria-label="全站搜索" placeholder="搜索录播、文稿、笔记…" />
           <kbd>/</kbd>
         </form>
         <button class="icon" :title="theme === 'light' ? '切换深色模式' : '切换浅色模式'"

@@ -122,3 +122,17 @@ a { text-decoration: none; color: inherit }
   .tiles { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 12px }
   .tiles h3 { font-size: 14px }
 }
+.site .icon:not(.save) { position: relative }
+.site .icon:focus-visible::after {
+  content: attr(aria-label);
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--card);
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 5;
+}

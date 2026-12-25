@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowRight, BookOpenCheck, Bookmark, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Radio, Video } from 'lucide-vue-next'
+import { ArrowRight, BookOpenCheck, Star, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Radio, Video } from 'lucide-vue-next'
 import { api, duration, historyOf, useData, watchUrl, type Config, type Health, type Job, type Note, type Question, type Room, type Video as Recording } from '../api'
 import LoadState from '../LoadState.vue'
 import VideoTile from '../VideoTile.vue'
@@ -34,7 +34,7 @@ const stats = computed(() => {
     { path: 'library', icon: Clapperboard, label: '全部录播', value: d.videos.length },
     { path: 'study', icon: CircleHelp, label: '面试题', value: d.questions.length },
     { path: 'study?tab=notes', icon: NotebookPen, label: '我的笔记', value: d.notes.length },
-    { path: 'study?tab=favorites', icon: Bookmark, label: '我的收藏', value: d.videos.filter(v => v.favorite).length },
+    { path: 'study?tab=favorites', icon: Star, label: '我的收藏', value: d.videos.filter(v => v.favorite).length },
   ]
 })
 const job = computed(() => data.value?.jobs.find(j => j.status === 'running') || data.value?.jobs.find(j => j.status !== 'done'))
@@ -52,7 +52,7 @@ function favorite(v: Recording) {
           <img :src="desk" alt="" />
           <div class="intro">
             <span class="broadcast"><Radio :size="17" />直播监控</span>
-            <h1 class="cut">{{ featured?.name || (featured ? '直播间 ' + featured.room_id : '欢迎来到 LiveStudy') }}</h1>
+            <h1 class="cut">{{ featured?.name || (featured ? '直播间 ' + featured.room_id : '直播学习站') }}</h1>
             <p class="state row"><i :class="{ online: data.health.recorder && (featured?.auto || featured?.live) }" />{{ state }}</p>
             <p class="detail clamp">{{ !data.health.recorder || !data.rooms ? '请检查录播服务的连接状态。' : !featured ? '添加 B 站直播间，建立你的录播库。' :
               featured.live ? featured.title : featured.auto ? '开播后自动录制，下播后整理学习资料。' : '进入直播监控，开启自动录制。' }}</p>
@@ -99,7 +99,7 @@ function favorite(v: Recording) {
               </g>
               <path d="m18 6 3 8 8 3-8 3-3 8-3-8-8-3 8-3zM112 54l3 7 6 2-6 3-3 7-2-7-7-3 7-2z" fill="#f2b74b"/>
             </svg>
-            <h3>{{ job ? '录播正在整理中' : '还没有录播' }}</h3>
+            <h3>{{ job && ['failed', 'review'].includes(job.status) ? '有任务需要检查' : job ? '录播正在整理中' : '还没有录播' }}</h3>
             <p class="muted">视频处理完成后，可以在这里回看直播、查看文稿和总结。</p>
             <a href="#/jobs" class="link">查看处理任务<ArrowRight :size="15" /></a>
           </div>
@@ -118,7 +118,7 @@ function favorite(v: Recording) {
             <a v-for="(step, i) in [
               ['录制直播', featured?.auto ? state : '管理直播间与画质', 'rooms'],
               ['整理视频', data.config.paused ? '任务队列已暂停' : job?.stage || '剪去静音，校准弹幕时间', 'jobs'],
-              ['生成文稿与总结', !data.config.ai ? '智能处理已关闭' : !data.health.whisper || !data.health.model ? '检查本地模型状态' : '转写字幕，提炼重点与面试题', 'settings']
+              ['生成文稿与总结', !data.config.ai ? '仅转写字幕与文稿' : !data.health.whisper || !data.health.model ? '检查本地模型状态' : '转写字幕，提炼重点与面试题', 'settings']
             ]" :key="i" class="row" :href="'#/' + step[2]">
               <span>0{{ i + 1 }}</span>
               <div class="grow"><h3>{{ step[0] }}</h3><p class="small muted">{{ step[1] }}</p></div>
@@ -140,7 +140,7 @@ function favorite(v: Recording) {
 .welcome, .lower { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px }
 .lower > * { min-width: 0 }
 .hero { background: linear-gradient(113deg,#e2f8ee 2%,#caf3e5 56%,#a2e3d4); border: 1px solid #b5e7d8; position: relative; isolation: isolate; border-radius: 20px; overflow: hidden; color: #123d37; display: flex; align-items: center; min-height: 285px }
-.hero img { position: absolute; right: 0; bottom: 0; width: min(59%, 510px); z-index: -1; mask-image: linear-gradient(90deg,transparent,#000 16%) }
+.hero img { position: absolute; right: 0; bottom: 0; width: min(59%, 510px); z-index: -1; mask-image: linear-gradient(90deg, transparent 12%, #000 25%) }
 .intro { padding: 30px 0 30px 36px; width: 52% }
 .broadcast { display: inline-flex; align-items: center; gap: 7px; color: #006c5e; font-size: 14px; font-weight: 600 }
 .site .hero h1 { font-weight: 800; font-size: clamp(30px,3vw,41px); margin: 9px 0 4px; letter-spacing: -.02em }

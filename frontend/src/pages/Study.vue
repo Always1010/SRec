@@ -10,7 +10,7 @@ const props = defineProps<{ params: URLSearchParams }>()
 const tabs = [
   { id: 'questions', name: '面试题', empty: '总结生成后，可在这里复习直播中提到的面试题。' },
   { id: 'notes', name: '我的笔记', empty: '观看录播时记下的笔记会按时间汇集在这里。' },
-  { id: 'favorites', name: '我的收藏', empty: '点击录播上的书签图标，收藏想重看的视频。' },
+  { id: 'favorites', name: '我的收藏', empty: '点击录播上的星标，收藏想重看的视频。' },
   { id: 'tags', name: '知识标签', empty: '总结中的知识标签会自动按主题归类。' },
 ]
 const tab = computed(() => tabs.find(t => t.id === props.params.get('tab')) || tabs[0])
