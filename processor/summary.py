@@ -99,7 +99,26 @@ def _overview(tools, chapters):
     return current[0]
 
 
-def summarize(tools: Tools, segments: list[dict], target: Path) -> dict:
+def audience_questions(messages, existing):
+    """Only quote relevant questions. A nearby voice segment is not proof of an answer."""
+    seen = {re.sub(r"[^\w]", "", q["question"].casefold()) for q in existing}
+    topics = re.compile(
+        r"面试|简历|招聘|求职|实习|校招|岗位|项目|算法|数据|缓存|内存|系统|网络|架构|"
+        r"编程|开发|后端|前端|测试|代码|安全|索引|事务|并发|锁|线程|进程|容器|模型|"
+        r"java|python|go\b|redis|sql|jvm|docker|http|tcp|linux|spring|kafka|c\+\+|前缀树", re.I)
+    for msg in messages:
+        text = msg["text"].strip()
+        key = re.sub(r"[^\w]", "", text.casefold())
+        if not 6 <= len(text) <= 220 or key in seen or not topics.search(text):
+            continue
+        if not re.search(r"为何|如何|怎么|什么|为什么|能否|哪[些种个]|多少|[吗呢?？]", text):
+            continue
+        seen.add(key)
+        origin = "醒目留言" if msg.get("sc") else "弹幕"
+        yield dict(time=msg["time"], question=text, answer="", source=origin + "提问 · 回听确认答复")
+
+
+def summarize(tools: Tools, segments: list[dict], target: Path, messages=()) -> dict:
     if not segments:
         raise ValueError("没有可用文稿，请先生成字幕")
     groups = list(_groups(segments))
@@ -131,6 +150,11 @@ def summarize(tools: Tools, segments: list[dict], target: Path) -> dict:
         for q in questions:
             notes.extend([f"### {timestamp(q['time'])}　{q['question']}", q["answer"],
                           f"> 文稿摘录　{q['source']}"])
+    audience = list(audience_questions(messages, questions))
+    if audience:
+        notes.append("## 现场提问（未核实是否有答复）")
+        notes.extend(f"- {timestamp(q['time'])}　{q['question']}" for q in audience)
+        questions = sorted(questions + audience, key=lambda row: row["time"])
     md = "\n\n".join(notes) + "\n"
     (target / "总结.md").write_text(md, encoding="utf-8")
     return dict(summary=summary, tags=keywords, chapters=chapters, points=points,

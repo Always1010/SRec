@@ -53,7 +53,7 @@ def process(sources: list[Path], output: Path, settings: dict,
             _publish(target, output, info)
             tools.update("字幕已就绪", 80)
         if mode == "summary" or settings.get("ai", True):
-            info.update(summarize(tools, info["segments"], target))
+            info.update(summarize(tools, info["segments"], target, info.get("danmaku", [])))
             _publish(target, output, info)
         tools.update("处理完成", 100)
         return info

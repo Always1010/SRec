@@ -28,3 +28,15 @@ class SummaryTest(unittest.TestCase):
             info = summarize(Mock(), [dict(time=0, text="下期再见")], Path(tmp))
             self.assertEqual(info["summary"], "下期再见")
             self.assertEqual(info["questions"], [])
+
+    def test_audience_questions_are_quoted_without_assuming_an_answer(self):
+        messages = [dict(time=4,text="Redis 如何避免缓存穿透？",sc=True),
+                    dict(time=5,text="Redis如何避免缓存穿透?"),
+                    dict(time=8,text="主播什么时候下播？")]
+        with tempfile.TemporaryDirectory() as tmp:
+            info = summarize(Mock(), [dict(time=0,text="本场回顾")], Path(tmp), messages)
+            self.assertEqual(len(info["questions"]),1)
+            q = info["questions"][0]
+            self.assertEqual((q["answer"],q["time"]),("",4))
+            self.assertIn("醒目留言",q["source"])
+            self.assertIn(messages[0]["text"], info["notes_md"])
