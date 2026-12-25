@@ -16,7 +16,7 @@ const media = ref<HTMLVideoElement>()
 const speed = ref(props.defaultSpeed || 1)
 const prefs = reactive({
   show: true, font: 19, opacity: 90, area: 50, seconds: 7, offset: 0, plain: false, block: '',
-  subtitles: true, size: 100, background: 50, lift: 7, volume: 1,
+  subtitles: true, size: 100, captionOffset: 0, holdRate: 2, background: 50, lift: 7, volume: 1,
 })
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('bili-player') || '{}'))
@@ -44,7 +44,13 @@ const hint = ref('')
 const hover = ref<number>()
 const dragging = ref<number>()
 const bars = computed(() => scrub.value !== undefined || visible.value || !!panel.value || paused.value || dragging.value !== undefined)
-const subtitle = computed(() => segmentAt(props.detail.segments, current.value)?.text)
+const cue = computed(() => segmentAt(props.detail.segments, current.value - prefs.captionOffset))
+const subtitle = computed(() => cue.value?.text)
+function replayCue() {
+  if (!cue.value) return
+  seek(cue.value.time + prefs.captionOffset, true)
+  panel.value = ''
+}
 const chapter = computed(() => props.detail.chapters[indexAt(props.detail.chapters, current.value)])
 const speeds = [.5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 let hideTimer = 0, hintTimer = 0, frame = 0
@@ -190,7 +196,7 @@ function back() {
 }
 
 const { down, move, up, brightness, scrub } = gestures({
-  media, duration, speed, locked, notify, seek, toggle, volume,
+  media, duration, speed, holdRate: () => prefs.holdRate, locked, notify, seek, toggle, volume,
   controls() { if (visible.value) visible.value = false; else show() },
   dismiss() { if (!panel.value) return false; panel.value = ''; show(); return true },
 })
@@ -330,10 +336,11 @@ defineExpose({ seek, notify })
       <template v-else-if="panel === '播放'">
         <button class="setting" @click="mark"><Repeat />{{ start === undefined ? '设置循环起点 A' : end === undefined ? '设置循环终点 B' : '取消循环' }}<small v-if="start !== undefined">{{ clock(start) }} – {{ end !== undefined ? clock(end) : '…' }}</small></button>
         <button v-if="start !== undefined && end === undefined" class="setting" @click="start = undefined">清除起点</button>
+        <label>长按倍速 {{ prefs.holdRate }}×<input type="range" v-model.number="prefs.holdRate" min="2" max="3" step=".5" /></label>
         <label>音量<input type="range" min="0" max="1" step=".01" :value="muted ? 0 : prefs.volume" @input="volume(($event.target as HTMLInputElement).valueAsNumber)" /></label>
         <button v-if="pip" class="setting" @click="picture"><PictureInPicture2 />画中画</button>
         <button v-if="!full" class="setting" @click="pageMode"><RectangleHorizontal />{{ expanded ? '退出网页全屏' : '网页全屏' }}</button>
-        <p>左右滑动定位，左侧上下滑动调亮度，右侧调音量。长按 2×，双击两侧快进或后退 10 秒，中间播放或暂停。</p>
+        <p>左右滑动定位，左侧上下滑动调亮度，右侧调音量。长按 {{ prefs.holdRate }}×，双击两侧快进或后退 10 秒，中间播放或暂停。</p>
         <p class="desk">空格 播放 · ← → 定位 · ↑ ↓ 音量 · [ ] 变速 · F 全屏 · D 弹幕 · C 字幕</p>
       </template>
       <template v-else-if="panel === '弹幕'">
@@ -348,6 +355,8 @@ defineExpose({ seek, notify })
       </template>
       <template v-else>
         <label>显示字幕<input type="checkbox" v-model="prefs.subtitles" /></label>
+        <button v-if="cue" class="setting" @click="replayCue"><Repeat />重听当前句</button>
+        <label>延迟 {{ prefs.captionOffset }} 秒<input type="range" v-model.number="prefs.captionOffset" min="-10" max="10" step=".1" /></label>
         <label>字号 {{ prefs.size }}%<input type="range" v-model.number="prefs.size" min="60" max="180" step="5" /></label>
         <label>底色 {{ prefs.background }}%<input type="range" v-model.number="prefs.background" min="0" max="100" step="5" /></label>
         <label>距底部 {{ prefs.lift }}%<input type="range" v-model.number="prefs.lift" min="2" max="60" /></label>

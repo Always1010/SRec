@@ -6,6 +6,7 @@ interface Inputs {
   duration: Ref<number>
   locked: Ref<boolean>
   speed: Ref<number>
+  holdRate: () => number
   notify: (message: string, ms?: number) => void
   volume: (n: number) => void
   seek: (t: number) => void
@@ -33,9 +34,9 @@ export function gestures(input: Inputs) {
     }
     if (!input.locked.value) hold = window.setTimeout(() => {
       mode = 'hold'
-      video.playbackRate = 2
+      video.playbackRate = Math.max(input.speed.value, input.holdRate())
       if (video.paused) void video.play().catch(() => input.notify('请点按播放'))
-      input.notify('快进中  ·  2×', 0)
+      input.notify('快进中  ·  ' + video.playbackRate + '×', 0)
     }, 450)
   }
 
