@@ -9,7 +9,7 @@ defineProps<{ params: URLSearchParams }>()
 
 const { data, error, busy, refresh, mutate } = useData(async () => {
   const [videos, rooms, jobs, notes, questions, health, config] = await Promise.all([
-    api<Recording[]>('videos'), api<Room[]>('rooms'), api<Job[]>('jobs'), api<Note[]>('notes'),
+    api<Recording[]>('videos'), api<Room[]>('rooms').catch(() => null), api<Job[]>('jobs'), api<Note[]>('notes'),
     api<Question[]>('questions'), api<Health>('status'), api<Config>('settings'),
   ])
   return { videos, rooms, jobs, notes, questions, health, config }
@@ -21,10 +21,9 @@ const featured = computed(() => {
 })
 const state = computed(() => {
   const room = featured.value
+  if (!data.value?.health.recorder || !data.value.rooms) return '录播服务未连接'
   if (!room) return '尚未添加直播间'
-  if (!data.value?.health.recorder) return '录播服务未连接'
   if (room.recording) return '正在录制'
-  if (!room.connected) return '直播间未连接'
   if (room.live) return '直播中'
   return room.auto ? '等待开播' : '自动录制已关闭'
 })
@@ -54,10 +53,10 @@ function favorite(v: Recording) {
           <div class="intro">
             <span class="broadcast"><Radio :size="17" />直播监控</span>
             <h1 class="cut">{{ featured?.name || (featured ? '直播间 ' + featured.room_id : '欢迎来到 LiveStudy') }}</h1>
-            <p class="state row"><i :class="{ online: featured?.connected && data.health.recorder && (featured?.auto || featured?.live) }" />{{ state }}</p>
-            <p class="detail clamp">{{ !featured ? '添加 B 站直播间，建立你的录播库。' : !data.health.recorder ? '请检查录播服务的连接状态。' :
+            <p class="state row"><i :class="{ online: data.health.recorder && (featured?.auto || featured?.live) }" />{{ state }}</p>
+            <p class="detail clamp">{{ !data.health.recorder || !data.rooms ? '请检查录播服务的连接状态。' : !featured ? '添加 B 站直播间，建立你的录播库。' :
               featured.live ? featured.title : featured.auto ? '开播后自动录制，下播后整理学习资料。' : '进入直播监控，开启自动录制。' }}</p>
-            <a class="btn" href="#/rooms">{{ featured ? '管理直播间' : '添加直播间' }}<ArrowRight :size="17" /></a>
+            <a class="btn" href="#/rooms">{{ featured || !data.rooms ? '管理直播间' : '添加直播间' }}<ArrowRight :size="17" /></a>
           </div>
         </div>
         <div class="panel overview">
