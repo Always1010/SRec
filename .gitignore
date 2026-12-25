@@ -7,8 +7,11 @@
 *.pem
 *.key
 cookies.txt
-config.json
-!config.example.json
+/config.json
+/config/private/
+*.secret.*
+*.p12
+*.pfx
 
 # Development and build outputs
 node_modules/
@@ -33,6 +36,19 @@ __pycache__/
 /vendor/
 /releases/
 /recordings/
+/models/
+/downloads/
+/archive/
+/data/
+/logs/
+/temp/
+/cache/
+*.zip
+*.tar.gz
+*.tar.xz
+*.tgz
+*.7z
+*.deb
 *.log
 *.sqlite
 *.sqlite3
@@ -43,6 +59,16 @@ __pycache__/
 *.db-shm
 *.gguf
 ggml-*.bin
+*.ggml
+*.onnx
+*.onnx_data
+*.safetensors
+*.tflite
+*.ckpt
+*.pth
+*.pt
+*.rknn
+*.bin
 *.flv
 *.mp4
 *.mkv
@@ -52,3 +78,14 @@ ggml-*.bin
 *.aac
 *.webm
 *.m4a
+*.mov
+*.avi
+*.mts
+*.m2ts
+*.m3u8
+*.ogg
+*.opus
+*.flac
+
+# Keep TypeScript, JSON, XML and Markdown available for source and fixtures.
+# Real stream segments, transcripts and comments belong in runtime or the archive.
