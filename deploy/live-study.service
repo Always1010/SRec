@@ -1,0 +1,18 @@
+[Unit]
+Description=LiveStudy LAN library and monitoring
+After=network.target bili-recorder.service
+Wants=bili-recorder.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=@ROOT@/code
+ExecStart=@ROOT@/runtime/venv/bin/python -m uvicorn backend.app:app --no-proxy-headers --host 0.0.0.0 --port 8787 --no-access-log
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+EnvironmentFile=-@ROOT@/runtime/service.env
+
+[Install]
+WantedBy=multi-user.target
