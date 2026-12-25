@@ -1,0 +1,18 @@
+[Unit]
+Description=LiveStudy - BililiveRecorder
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=@ROOT@/runtime/recorder
+ExecStart=@ROOT@/vendor/recorder/BililiveRecorder.Cli run @ROOT@/runtime/recorder --bind http://127.0.0.1:2356 --enable-file-browser false --flog Warning
+Restart=always
+RestartSec=8
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target
