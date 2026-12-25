@@ -1,5 +1,5 @@
 export interface Timed { time: number }
-export interface Comment extends Timed { text: string, color: string, mode: number, user?: string }
+export interface Comment extends Timed { text: string, color: string, mode: number, user?: string, sc?: boolean, price?: string }
 export interface Note extends Timed { id: string, text: string }
 export interface VideoDetail {
   id: string

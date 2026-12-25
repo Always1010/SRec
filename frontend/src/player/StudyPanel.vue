@@ -15,6 +15,7 @@ const tab = ref<typeof tabs[number]>(props.detail.summary || props.detail.points
 const query = ref('')
 const keyword = computed(() => query.value.trim().toLocaleLowerCase())
 const original = ref(false)
+const onlyPaid = ref(false)
 const follows = ref(true)
 const scroll = ref<HTMLElement>()
 const page = ref(0)
@@ -27,11 +28,13 @@ const active = computed(() => segmentAt(props.detail.segments, props.time))
 const chapter = computed(() => props.detail.chapters[indexAt(props.detail.chapters, props.time)])
 const isStream = computed(() => tab.value === '文稿' || tab.value === '弹幕')
 const stream = computed(() => {
-  const records = tab.value === '弹幕' ? props.detail.danmaku : props.detail.segments
+  const records = tab.value === '弹幕'
+    ? (onlyPaid.value ? props.detail.danmaku.filter(row => row.sc) : props.detail.danmaku)
+    : props.detail.segments
   return records.map(row => ({
     time: row.time, source: row,
     text: original.value && 'raw' in row && row.raw ? row.raw : row.text,
-    user: 'user' in row ? row.user : undefined,
+    user: 'sc' in row && row.sc ? ('醒目留言 · ' + (row.user || '')) : 'user' in row ? row.user : undefined,
   }))
 })
 const filtered = computed(() => !keyword.value ? stream.value : stream.value.filter(x =>
@@ -84,6 +87,7 @@ watch(tab, () => {
   if (scroll.value) scroll.value.scrollTop = 0
   follow()
 })
+watch(onlyPaid, () => jumpPage(0))
 watch(keyword, () => {
   if (keyword.value) jumpPage(0)
   else if (follows.value) void locate()
@@ -117,6 +121,7 @@ defineExpose({ saved, showNotes })
           <small v-if="keyword">{{ filtered.length }}</small>
           <Action v-if="query" label="清空搜索" @click="query = ''"><X :size="16" /></Action>
         </label>
+        <button v-if="tab === '弹幕'" :class="{ selected: onlyPaid }" title="仅看醒目留言" :aria-pressed="onlyPaid" @click="onlyPaid = !onlyPaid">醒目留言</button>
         <button v-if="tab === '文稿' && rawAvailable" :class="{ selected: original }" title="切换识别原文与校正文稿" @click="original = !original">{{ original ? '原文' : '校正' }}</button>
         <Action :label="follows ? '暂停跟随播放' : '定位并跟随播放'" :class="{ selected: follows }" @click="follows ? follows = false : follow()"><Crosshair :size="18" /></Action>
       </div>
