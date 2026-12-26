@@ -16,8 +16,12 @@ export interface Video {
   src: string
   status: string
 }
+export type Platform = 'bilibili' | 'douyin'
 export interface Room {
-  room_id: number
+  platform: Platform
+  room_id: string | number
+  error?: string
+  checked?: string
   name: string
   title: string
   live: boolean

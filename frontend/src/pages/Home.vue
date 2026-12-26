@@ -17,7 +17,7 @@ const { data, error, busy, refresh, mutate } = useData(async () => {
 
 const counts = computed(() => {
   const rooms = data.value?.rooms
-  if (!rooms || !data.value?.health.recorder) return null
+  if (!rooms) return null
   return {
     total: rooms.length,
     live: rooms.filter(r => r.live).length,
@@ -27,7 +27,6 @@ const counts = computed(() => {
 })
 const roomTip = computed(() => {
   const c = counts.value
-  if (!data.value?.health.recorder) return '录播服务未连接'
   if (!c) return '暂时无法获取直播间状态'
   if (!c.total) return '添加直播间，开播后自动录制'
   return c.auto ? `${c.auto} 个直播间已开启自动录制` : '所有直播间均已关闭自动录制'
@@ -63,8 +62,7 @@ function favorite(v: Recording) {
               <div><dt :class="{ live: counts?.live }">直播中</dt><dd>{{ counts?.live ?? '—' }}</dd></div>
               <div><dt :class="{ recording: counts?.recording }">录制中</dt><dd>{{ counts?.recording ?? '—' }}</dd></div>
             </dl>
-            <a v-if="!data.health.recorder" class="btn" href="#/settings">查看服务状态<ArrowRight :size="17" /></a>
-            <a v-else-if="counts?.total === 0" class="btn" href="#/rooms"><Plus :size="17" />添加直播间</a>
+            <a v-if="counts?.total === 0" class="btn" href="#/rooms"><Plus :size="17" />添加直播间</a>
             <a v-else class="btn" href="#/rooms">管理直播间<ArrowRight :size="17" /></a>
           </div>
         </div>
@@ -137,7 +135,7 @@ function favorite(v: Recording) {
         </section>
       </div>
       <a href="#/settings" class="status muted small row">
-        <CircleCheck v-if="data.health.recorder" :size="15" />{{ data.health.recorder ? '录播服务已连接' : '录播服务未连接' }}
+        <CircleCheck v-if="data.health.recorder" :size="15" />{{ data.health.recorder ? 'B 站录播已连接' : 'B 站录播未连接' }}
         <span>·</span>剩余空间 {{ data.health.free_gb.toFixed(1) }} GB
       </a>
     </div>

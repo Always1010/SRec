@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import common, recorder, library, queue, douyin, capture
+from . import common, recorder, library, queue, douyin, capture, discovery
 
 @asynccontextmanager
 async def lifespan(app):
@@ -41,6 +41,6 @@ async def lan(request: Request, call_next):
         response.headers['Cache-Control']='no-store'
     return response
 
-for router in (library.api,douyin.api,recorder.api,queue.api):
+for router in (library.api,discovery.api,douyin.api,recorder.api,queue.api):
     app.include_router(router)
 app.mount('/',StaticFiles(directory=common.ROOT/'releases/current',html=True),name='frontend')

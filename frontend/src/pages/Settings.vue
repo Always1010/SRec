@@ -60,7 +60,7 @@ async function save() {
               <Quality :value="config.quality" @change="edit({quality: $event})" />
             </label>
             <div class="between setting">
-              <span class="grow">保存弹幕<small>录制时一并收集弹幕，回放时同步显示。</small></span>
+              <span class="grow">保存 B 站弹幕<small>抖音仅录制音视频。</small></span>
               <Switch label="默认保存弹幕" :on="config.danmaku" @toggle="edit({danmaku: $event})" />
             </div>
           </section>
@@ -88,7 +88,7 @@ async function save() {
             <h2 class="row"><Activity :size="20" />服务状态</h2>
             <p v-if="health.error.value" class="error">{{ health.error.value }}</p>
             <template v-if="status">
-              <div class="setting between">录播姬<span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
+              <div class="setting between">B 站录播姬<span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
               <p v-if="status.recorder_error" class="error small">{{ status.recorder_error }}</p>
               <div class="setting between"><span class="grow">语音识别<small>{{ config.whisper }}</small></span><span class="tag" :class="{active:status.whisper}">{{ status.whisper ? '已安装' : '未就绪' }}</span></div>
               <div class="setting between"><span class="grow">总结模型<small>{{ config.model }}</small></span><span class="tag" :class="{active:status.model}">{{ status.model ? '已安装' : '未就绪' }}</span></div>
