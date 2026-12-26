@@ -89,3 +89,8 @@ ggml-*.bin
 
 # Keep TypeScript, JSON, XML and Markdown available for source and fixtures.
 # Real stream segments, transcripts and comments belong in runtime or the archive.
+
+# Local builds of the integrated .NET recorder
+/recorder/**/obj/
+/recorder/**/bin/
+/recorder/**/publish/

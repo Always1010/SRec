@@ -1,0 +1,19 @@
+<!-- LiveStudy 2026-12-26. Derived from BililiveRecorder v2.20.0.
+     A source archive builds without the upstream Git history or GitVersion. -->
+<Project>
+  <PropertyGroup>
+    <Copyright>Copyright © 2018-2026 Genteure</Copyright>
+    <Authors>Genteure</Authors>
+    <Company>$(Authors)</Company>
+    <Version>2.20.0-livestudy.1</Version>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="3.3.3" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <Compile Include="$(MSBuildThisFileDirectory)GitVersionInformation.cs" />
+  </ItemGroup>
+</Project>

@@ -4,24 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")"/../..
 [[ $(uname -m) == aarch64 ]] && grep -qw asimddp /proc/cpuinfo || { echo '需要支持 dotprod 的 ARM64 处理器'; exit 1; }
 root=$PWD
-mkdir -p runtime/{cache,downloads,logs,processing,recorder} models vendor/{bin,recorder,llama} releases
+mkdir -p runtime/{cache,downloads,logs,processing,recorder} models vendor/{bin,llama} releases
 fetch() {
   if [[ ! -f "$1" ]]; then
     curl -fLSs --retry 3 --connect-timeout 20 --max-time 2400 "$2" -o "$1.part"
     mv "$1.part" "$1"
   fi
 }
-fetch runtime/downloads/recorder.zip https://github.com/BililiveRecorder/BililiveRecorder/releases/download/v2.20.0/BililiveRecorder-CLI-linux-arm64.zip
 fetch runtime/downloads/ffmpeg.tar.xz https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-25-12-42/ffmpeg-n8.1.4-49-gaa9f7a5289-linuxarm64-gpl-8.1.tar.xz
 fetch runtime/downloads/whisper.tgz https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.9.6
 fetch runtime/downloads/llama.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-ubuntu-arm64.tar.gz
 fetch models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 fetch models/qwen.gguf https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
 sha256sum --check code/deploy/artifacts.sha256
-if [[ ! -x vendor/recorder/BililiveRecorder.Cli ]]; then
-  unzip -qo runtime/downloads/recorder.zip -d vendor/recorder
-  chmod +x vendor/recorder/BililiveRecorder.Cli
+if [[ ! -e vendor/recorder && ! -L vendor/recorder ]]; then
+  build=$(code/scripts/build-recorder.sh)
+  ln -sT "$(basename "$build")" vendor/recorder
 fi
+[[ -x vendor/recorder/BililiveRecorder.Cli ]] || { echo '请检查 vendor/recorder 的安装或链接'; exit 1; }
 if [[ ! -x vendor/bin/ffmpeg || ! -x vendor/bin/ffprobe ]]; then
   tar -xJf runtime/downloads/ffmpeg.tar.xz --strip-components=2 -C vendor/bin --wildcards '*/bin/ffmpeg' '*/bin/ffprobe'
 fi
