@@ -1,6 +1,7 @@
 """GraphQL adapter for the local official recording engine."""
 import re
 import shutil
+from threading import Lock
 import time
 from typing import Literal
 
@@ -9,8 +10,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .common import ARCHIVE, BIN, MODELS, db, encode, settings
+from .room_input import resolve
 
 api = APIRouter(prefix="/api")
+_add_lock = Lock()
 URL = 'http://127.0.0.1:2356/graphql'
 Quality = Literal['80','150','250','400','10000']
 
@@ -102,16 +105,13 @@ def action(name, rid):
 
 @api.post('/rooms')
 def add(data:AddRoom):
-    match = re.fullmatch(r'(?:(?:https?://)?live\.bilibili\.com/(?:blanc/)?)?([1-9]\d{0,9})/?(?:[?#].*)?',data.room.strip())
-    if not match:
-        raise HTTPException(422,'请输入 B 站直播间号或直播间链接')
-    rid = int(match[1])
-    # The recorder resolves both short and canonical IDs. Avoid a second, sometimes
-    # unavailable, direct Bilibili lookup that can reject a valid room before addRoom.
-    known = gql('{rooms{shortId roomConfig{roomId}}}')['rooms']
-    if any(rid in (r['shortId'], r['roomConfig']['roomId']) for r in known):
-        raise HTTPException(409,'已经在监控列表中')
-    return action('addRoom',rid)
+    rid = resolve(data.room)
+    # Keep direct room IDs independent of the profile lookup service.
+    with _add_lock:
+        known = gql('{rooms{shortId roomConfig{roomId}}}')['rooms']
+        if any(rid in (r['shortId'], r['roomConfig']['roomId']) for r in known):
+            raise HTTPException(409,'已经在监控列表中')
+        return action('addRoom',rid)
 
 @api.patch('/rooms/{rid}')
 def edit(rid:int,data:EditRoom):
@@ -169,8 +169,12 @@ def status():
         whisper=(BIN/'whisper-cli').is_file() and (MODELS/'ggml-base.bin').is_file(),
         model=(BIN/'llama-cli').is_file() and (MODELS/'qwen.gguf').is_file())
 
-if __name__ == '__main__':
+def initialize():
+    """Apply global defaults without subscribing to, removing or logging any room."""
     from .common import init
     init()
     configure(settings())
-    print(rooms())
+
+
+if __name__ == '__main__':
+    initialize()
