@@ -1,4 +1,5 @@
-"""GraphQL adapter for the local official recording engine."""
+"""GraphQL adapter for the local LiveStudy recording engine."""
+from datetime import datetime
 import re
 import shutil
 from threading import Lock
@@ -9,7 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .common import ARCHIVE, BIN, MODELS, db, encode, now, settings
+from .common import ARCHIVE, BIN, MODELS, TZ, db, encode, settings
 from .room_input import resolve
 from . import douyin
 
@@ -79,13 +80,21 @@ def configure(data):
     gql('mutation($cfg:SetGlobalConfigType!){setConfig(config:$cfg){optionalRecordingQuality{value}}}',cfg=config)
 
 def bili_rooms():
-    result = gql("""{rooms{name title recording streaming danmakuConnected roomConfig{
+    query = """{rooms{name title recording streaming lastCheckedAt danmakuConnected roomConfig{
         roomId autoRecord optionalRecordingQuality{hasValue value} optionalRecordDanmaku{hasValue value}
-    }}}""")
-    checked = now()  # Successful local recorder read, not its upstream poll time.
+    }}}"""
+    try:
+        result = gql(query)
+    except HTTPException as exc:
+        # Stock v2.20.0 can still manage rooms during a rollback.
+        if exc.status_code != 409 or "Cannot query field 'lastCheckedAt'" not in exc.detail:
+            raise
+        result = gql(query.replace('lastCheckedAt ', ''))
     defaults = settings()
     items = []
     for room in result['rooms']:
+        timestamp = room.get('lastCheckedAt')
+        checked = datetime.fromisoformat(timestamp).astimezone(TZ).isoformat(timespec='seconds') if timestamp else None
         config = room['roomConfig']
         q, d = config['optionalRecordingQuality'], config['optionalRecordDanmaku']
         items.append(dict(platform='bilibili', checked=checked, room_id=config['roomId'], auto=config['autoRecord'],
@@ -170,14 +179,15 @@ def status():
     with open('/proc/meminfo') as f:
         mem = {line.split(':')[0]:int(line.split()[1]) for line in f}
     error = ''
+    version = ''
     start,idle = cpu()
     try:
-        gql('{rooms{streaming}}')
+        version = gql('{version{fullSemVer} rooms{streaming}}')['version']['fullSemVer']
     except HTTPException as e:
         error = e.detail
     time.sleep(0.1)
     end,idle2 = cpu()
-    return dict(recorder=not error,recorder_error=error,free_gb=round(disk.free/2**30,1),
+    return dict(recorder=not error,recorder_version=version,recorder_error=error,free_gb=round(disk.free/2**30,1),
         total_gb=round(disk.total/2**30,1),memory_percent=round(100-100*mem['MemAvailable']/mem['MemTotal']),
         cpu_percent=round(100*(1-(idle2-idle)/max(1,end-start))),
         whisper=(BIN/'whisper-cli').is_file() and (MODELS/'ggml-base.bin').is_file(),

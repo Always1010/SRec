@@ -88,7 +88,7 @@ async function save() {
             <h2 class="row"><Activity :size="20" />服务状态</h2>
             <p v-if="health.error.value" class="error">{{ health.error.value }}</p>
             <template v-if="status">
-              <div class="setting between">B 站录播姬<span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
+              <div class="setting between"><span class="grow">B 站录播姬<small v-if="status.recorder_version">v{{ status.recorder_version }}</small></span><span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
               <p v-if="status.recorder_error" class="error small">{{ status.recorder_error }}</p>
               <div class="setting between"><span class="grow">语音识别<small>{{ config.whisper }}</small></span><span class="tag" :class="{active:status.whisper}">{{ status.whisper ? '已安装' : '未就绪' }}</span></div>
               <div class="setting between"><span class="grow">总结模型<small>{{ config.model }}</small></span><span class="tag" :class="{active:status.model}">{{ status.model ? '已安装' : '未就绪' }}</span></div>

@@ -146,7 +146,6 @@ function record(r: Room) {
         <div class="between param">
           <span>最近检查</span>
           <span class="muted small">
-            {{ r.platform === 'bilibili' ? '录播姬' : '抖音' }} ·
             <time v-if="r.checked" :datetime="r.checked" :title="r.checked.slice(0, 19).replace('T', ' ')">{{ r.checked.slice(11, 19) }}</time>
             <template v-else>等待检查</template>
           </span>

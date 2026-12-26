@@ -21,7 +21,7 @@ export interface Room {
   platform: Platform
   room_id: string | number
   error?: string
-  checked?: string
+  checked?: string | null
   name: string
   title: string
   live: boolean
@@ -58,6 +58,7 @@ export interface Config {
 }
 export interface Health {
   recorder: boolean
+  recorder_version: string
   recorder_error: string
   free_gb: number
   total_gb: number
