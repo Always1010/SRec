@@ -3,6 +3,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+import httpx
 from fastapi import HTTPException
 
 from backend import capture, common, douyin, queue, recorder
@@ -33,6 +34,21 @@ class DouyinTest(TestCase):
         from dataclasses import replace
         self.assertRaises(HTTPException, capture.refresh, 1, replace(self.info, uid='other'))
         self.assertTrue(capture.refresh(1, replace(self.info, session='two')))
+
+    @patch('backend.capture.httpx.stream')
+    def test_stream_redirects_remain_on_media_hosts(self, stream):
+        initial = 'https://test.douyincdn.com/video.flv'
+        edge = 'https://test.bytefcdnrd.com/live.flv'
+        redirect = httpx.Response(302, headers={'location': edge})
+        ok = httpx.Response(200, request=httpx.Request('GET', edge))
+        redirect_bad = httpx.Response(302, headers={'location': 'https://localhost/private'})
+        stream.return_value.__enter__.side_effect = [redirect, ok, redirect_bad]
+        with capture.open_stream(initial) as response:
+            self.assertIs(response, ok)
+        self.assertEqual(stream.call_args.args[1], edge)
+        with self.assertRaises(HTTPException), capture.open_stream(initial):
+            self.fail('Unexpected stream')
+        self.assertEqual(stream.call_count, 3)
 
     def test_independent_queue_when_bilibili_is_unavailable(self):
         with patch.object(recorder, 'gql', side_effect=HTTPException(503)):

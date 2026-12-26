@@ -3,9 +3,10 @@ import asyncio
 import logging
 import subprocess
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime
 from threading import Event, Thread
+from urllib.parse import urljoin
 
 import httpx
 from fastapi import HTTPException
@@ -39,6 +40,24 @@ def refresh(key, info):
             return url
 
 
+@contextmanager
+def open_stream(url):
+    headers = {'User-Agent': douyin.UA, 'Referer': douyin.BASE}
+    # The platform delegates delivery to regional edge hosts. Validate every hop.
+    for _ in range(4):
+        url = douyin.media_url(url)
+        if not url:
+            break
+        with httpx.stream('GET', url, headers=headers, timeout=12, trust_env=False) as response:
+            if response.is_redirect and response.headers.get('location'):
+                url = urljoin(url, response.headers['location'])
+                continue
+            response.raise_for_status()
+            yield response
+            return
+    raise HTTPException(502, '抖音视频流跳转异常，将自动重试')
+
+
 def record(key, info, url, stop):
     # Only the HTTP client sees temporary stream credentials. FFmpeg reads FLV on stdin
     # and writes a seekable file with timestamps and duration for the existing processor.
@@ -51,9 +70,7 @@ def record(key, info, url, stop):
     session = f'douyin-{key}-{info.session}'
     args = (path, session, -key, info.name, info.title, started.isoformat())
     registered = False
-    headers = {'User-Agent': douyin.UA, 'Referer': douyin.BASE}
-    with httpx.stream('GET', url, headers=headers, timeout=12, trust_env=False) as response:
-        response.raise_for_status()
+    with open_stream(url) as response:
         proc = subprocess.Popen([BIN / 'ffmpeg', '-nostdin', '-loglevel', 'error', '-n',
             '-protocol_whitelist', 'pipe', '-f', 'flv', '-i', 'pipe:0', '-map', '0:v:0',
             '-map', '0:a:0', '-c', 'copy', '-flush_packets', '1', source],

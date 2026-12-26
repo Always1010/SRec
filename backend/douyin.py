@@ -3,7 +3,6 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException
@@ -62,16 +61,25 @@ def lookup(web_id: str) -> Snapshot:
         raise HTTPException(502, '未能确认抖音直播间，请核对抖音号或直播间链接，稍后重试') from exc
 
 
+def media_url(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        url = httpx.URL(value)
+    except httpx.InvalidURL:
+        return None
+    if (url.scheme in ('http', 'https') and not url.userinfo and url.port is None
+            and url.host.endswith(('.douyincdn.com', '.douyin.com', '.bytecdn.cn', '.bytefcdnrd.com'))):
+        return str(url.copy_with(scheme='https'))
+    return None
+
+
 def stream_url(streams: dict, quality: str) -> str:
     preferred = {'80': 'SD2', '150': 'SD1', '250': 'HD1', '400': 'FULL_HD1', '10000': 'ORIGIN'}
     for level in dict.fromkeys([preferred[quality], *preferred.values(), *streams]):
-        value = streams.get(level)
-        if not isinstance(value, str):
-            continue
-        url = urlsplit(value)
-        if (url.scheme in ('http', 'https') and url.hostname and not url.username and not url.port
-                and url.hostname.endswith(('.douyincdn.com', '.douyin.com', '.bytecdn.cn'))):
-            return url._replace(scheme='https').geturl()
+        url = media_url(streams.get(level))
+        if url:
+            return url
     raise HTTPException(502, '没有可用的抖音视频流，将自动重试')
 
 
