@@ -10,6 +10,6 @@ defineEmits<{ toggle: [value: boolean] }>()
 <style scoped>
 .toggle { background: var(--muted); display: block; width: 42px; height: 24px; flex: none; padding: 3px; border-radius: 24px }
 .toggle::before { content: ''; display: block; width: 18px; height: 18px; border-radius: 50%; background: white; transition: transform 130ms }
-.toggle[aria-checked=true] { background: #078979 }
+.toggle[aria-checked=true] { background: var(--primary) }
 .toggle[aria-checked=true]::before { transform: translateX(18px) }
 </style>

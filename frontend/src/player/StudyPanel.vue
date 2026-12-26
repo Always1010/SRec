@@ -240,7 +240,7 @@ p { white-space: pre-wrap; line-height: 1.85; margin: 6px 0 }
 .line.current { background: var(--soft); color: var(--accent); font-weight: 550 }
 time { flex: none; font-variant-numeric: tabular-nums; color: var(--accent); font-size: 12px; font-weight: 550 }
 .line:not(.current) time, strong, small { color: var(--muted); font-weight: 400; font-size: 12px }
-mark { background: #ffdd80; color: #543a12; border-radius: 2px }
+mark { background: var(--soft); color: var(--accent); border-radius: 2px }
 .chapter { padding-block: 13px }
 .chapter small { display: block; margin-top: 4px; font-size: 13px }
 article { border-bottom: 1px solid var(--line); padding: 10px 12px 16px }

@@ -44,6 +44,6 @@ const pattern = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g,
 
 <style scoped>
 p { white-space: pre-wrap; margin-top: 10px }
-mark { background: #ffed9c; color: #493c15; border-radius: 3px }
+mark { background: var(--soft); color: var(--accent); border-radius: 3px }
 input { width: 17px; height: 17px; accent-color: var(--accent) }
 </style>

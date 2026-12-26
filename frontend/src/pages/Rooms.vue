@@ -186,7 +186,7 @@ function record(r: Room) {
 .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px,100%),1fr)); gap: 18px }
 .heading { gap: 13px }
 .avatar { display: grid; place-items: center; width: 47px; height: 47px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 21px; font-weight: 700 }
-.site .recording { color: var(--danger); background: var(--bg) }
+.site .recording { color: white; background: var(--primary) }
 .param { margin-top: 18px; font-size: 14px }
 .controls { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px }
 @media(max-width: 480px) {

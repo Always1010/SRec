@@ -15,7 +15,7 @@ const container = ref<HTMLElement>()
 const media = ref<HTMLVideoElement>()
 const speed = ref(props.defaultSpeed || 1)
 const prefs = reactive({
-  show: true, font: 19, opacity: 90, area: 50, seconds: 7, offset: 0, plain: false, block: '',
+  show: true, font: 19, opacity: 90, area: 50, seconds: 7, offset: 0, plain: true, block: '',
   subtitles: true, size: 100, captionOffset: 0, holdRate: 2, background: 50, lift: 7, volume: 1,
 })
 try {

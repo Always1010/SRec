@@ -1,8 +1,8 @@
 .cinema {
   position: relative; container-type: inline-size; overflow: hidden; isolation: isolate;
   width: 100%; aspect-ratio: 16/9; max-height: calc(100dvh - 148px);
-  background: #080d10; border-radius: 16px; color: white; color-scheme: dark;
-  user-select: none; -webkit-user-select: none; --mint: #67f0cf; accent-color: var(--mint);
+  background: #08090c; border-radius: 16px; color: white; color-scheme: dark;
+  user-select: none; -webkit-user-select: none; --player-blue: #84b4ff; accent-color: var(--player-blue);
 }
 .cinema.expanded, .cinema:fullscreen {
   position: fixed; inset: 0; width: 100%; height: 100dvh; max-height: none;
@@ -24,18 +24,18 @@ video { display: block; object-fit: contain }
 }
 .start, .hint, .spin, .failure {
   position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); display: flex;
-  align-items: center; justify-content: center; border-radius: 14px; background: #071217b8;
+  align-items: center; justify-content: center; border-radius: 14px; background: #090b10b8;
 }
 .hint, .failure { width: max-content; max-width: 90%; padding: 8px 16px; font-size: 14px; z-index: 3 }
 .hint { pointer-events: none }
 .failure { flex-direction: column; gap: 6px }
-.failure button { color: var(--mint); display: flex; align-items: center; gap: 6px }
+.failure button { color: var(--player-blue); display: flex; align-items: center; gap: 6px }
 .spin { width: 34px; height: 34px; background: none; animation: spinning 1.5s linear infinite; pointer-events: none }
 @keyframes spinning { to { transform: translate(-50%, -50%) rotate(360deg) } }
 .start { border-radius: 50%; width: 60px; height: 60px; padding-left: 4px; backdrop-filter: blur(8px); border: 1px solid #ffffff55 }
-.start:hover { color: var(--mint) }
-.lock { position: absolute; right: 12px; top: calc(50% - 18px); border-radius: 50%; background: #0b1b2380 }
-.lock:enabled:hover { background: #0b1b23ba }
+.start:hover { color: var(--player-blue) }
+.lock { position: absolute; right: 12px; top: calc(50% - 18px); border-radius: 50%; background: #0e111880 }
+.lock:enabled:hover { background: #0e1118ba }
 .overlay { pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end }
 .top, .toolbar { pointer-events: auto; padding-inline: 14px; font-weight: 500 }
 .top { margin-bottom: auto; display: flex; align-items: center; gap: 10px; padding-block: 8px 20px; background: linear-gradient(#0009, transparent) }
@@ -46,10 +46,10 @@ video { display: block; object-fit: contain }
 .keys .watch-action { font-size: 14px }
 .volume { width: 65px; margin: 0 8px 0 0; cursor: pointer }
 .clock { font-size: 12px; font-variant-numeric: tabular-nums; margin: 0 5px; white-space: nowrap }
-.clock span { color: #d4dbdf }
+.clock span { color: #d7dbe2 }
 .name { margin-inline: 6px; font-size: 12px; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .rate { min-width: 44px }
-.on { color: var(--mint) }
+.on { color: var(--player-blue) }
 .dan { border: 1.6px solid; border-radius: 4px; line-height: 15px; font-size: 12px; padding: 0 2px }
 .seek { position: relative; height: 21px; margin-inline: 6px; display: flex; align-items: center }
 .seek input { margin: 0; opacity: 0; position: absolute; inset: 0; height: 100%; width: 100%; cursor: pointer; touch-action: none }
@@ -58,9 +58,9 @@ video { display: block; object-fit: contain }
 .seek:hover .track { height: 6px }
 .track i { position: absolute; top: 0; bottom: 0; border-radius: inherit }
 .track .loaded { background: #ffffff4d }
-.track .played { background: var(--mint) }
-.track .chapter { width: 3px; background: #0f171bcc }
-.track .marker { background: #ffce76c4; min-width: 3px; top: -2px; bottom: -2px }
+.track .played { background: var(--player-blue) }
+.track .chapter { width: 3px; background: #0e1118cc }
+.track .marker { background: #c5ddff; min-width: 3px; top: -2px; bottom: -2px }
 .track .thumb { width: 12px; height: 12px; border-radius: 50%; top: 50%; transform: translate(-50%, -50%); background: white }
 .preview {
   position: absolute; bottom: 23px; pointer-events: none; transform: translateX(-50%); overflow: hidden;
@@ -69,15 +69,15 @@ video { display: block; object-fit: contain }
 .preview img { display: block; width: 130px; aspect-ratio: 16/9; object-fit: contain }
 .settings {
   position: absolute; bottom: 68px; right: 14px; max-height: calc(100% - 82px); width: min(300px,95%);
-  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #132026f5;
+  overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; background: #15181ff5;
   padding: 0 16px 14px; border-radius: 12px; font-size: 13px; border: 1px solid #ffffff1c;
 }
-.tabs { position: sticky; top: 0; background: #132026; z-index: 1; padding-block: 4px; margin-bottom: 6px; gap: 22px; font-size: 14px }
+.tabs { position: sticky; top: 0; background: #15181f; z-index: 1; padding-block: 4px; margin-bottom: 6px; gap: 22px; font-size: 14px }
 .tabs .watch-action { margin-left: auto; margin-right: -6px }
 .settings label, .setting { min-height: 36px; gap: 8px; width: 100% }
-.setting:hover, .tabs button:hover, .speeds button:hover { color: var(--mint) }
+.setting:hover, .tabs button:hover, .speeds button:hover { color: var(--player-blue) }
 .settings small, .settings input { margin-left: auto }
-.settings p { color: #b7c7ce; margin: 8px 0; line-height: 1.7; font-size: 12px }
+.settings p { color: #bec5d1; margin: 8px 0; line-height: 1.7; font-size: 12px }
 .settings input[type=text] { margin-top: 7px; padding: 7px; width: 100%; border-radius: 8px; border: 1px solid #ffffff20; background: #ffffff0d }
 .settings input[type=range] { width: 49% }
 .speeds { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px }

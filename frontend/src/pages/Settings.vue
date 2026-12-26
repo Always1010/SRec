@@ -99,7 +99,7 @@ async function save() {
             <h2 class="row"><HardDrive :size="20" />录播归档</h2>
             <p>{{ config.archive }}</p>
             <template v-if="status">
-              <meter :value="status.total_gb - status.free_gb" :max="status.total_gb" aria-label="已用磁盘空间" />
+              <progress :value="status.total_gb - status.free_gb" :max="status.total_gb" aria-label="已用磁盘空间" />
               <small>剩余 {{ status.free_gb }} GB，共 {{ status.total_gb }} GB</small>
               <p v-if="status.free_gb <= 50" class="warn small">剩余空间不足，处理队列需要超过 50 GB 的可用空间。</p>
             </template>
@@ -119,8 +119,8 @@ h2 svg { color: var(--accent) }
 small { display: block; font-size: 13px; color: var(--muted); margin-top: 3px }
 input { width: 90px }
 .unit { width: 20px }
-p, meter { margin-top: 14px }
-meter { display: block; width: 100%; height: 16px; accent-color: var(--accent) }
+p, progress { margin-top: 14px }
+progress { display: block; width: 100%; height: 8px; accent-color: var(--accent) }
 @media(max-width: 800px) {
   .layout { grid-template-columns: minmax(0,1fr) }
   .site .page-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 9px 0 }

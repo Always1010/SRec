@@ -219,11 +219,11 @@ header :deep(.watch-action svg) { width: 20px; height: 20px }
 header :deep(.watch-tip) { top: 100%; bottom: auto; right: 0 }
 header > .watch-action:first-child :deep(.watch-tip) { left: 0; right: auto }
 header .watch-action:first-child { color: var(--text) }
-header .watch-action.favorite { color: #d89217 }
+header .watch-action.favorite { color: var(--accent) }
 .downloads { position: relative }
 .links {
   position: absolute; top: calc(100% + 5px); right: 0; z-index: 4; padding: 6px; border: 1px solid var(--line);
-  box-shadow: 0 10px 35px #0a262922; border-radius: 12px; background: var(--card); min-width: 190px;
+  box-shadow: 0 10px 35px #00000022; border-radius: 12px; background: var(--card); min-width: 190px;
 }
 .links a { padding: 9px 12px; font-size: 14px; border-radius: 8px; gap: 8px }
 .links a:hover { background: var(--soft); color: var(--accent) }

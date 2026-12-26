@@ -19,7 +19,7 @@ defineProps<{ label: string }>()
 .watch-action:enabled:hover { background: color-mix(in srgb, currentColor 9%, transparent) }
 .watch-tip {
   position: absolute; bottom: calc(100% + 4px); width: max-content; z-index: 8;
-  display: none; padding: 6px 9px; border-radius: 6px; background: #152223; font-size: 12px;
+  display: none; padding: 6px 9px; border-radius: 6px; background: #15181f; font-size: 12px;
   font-weight: 400; color: white; pointer-events: none; line-height: 1.4;
 }
 .watch-action:focus-visible .watch-tip { display: block }

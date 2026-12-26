@@ -79,7 +79,7 @@ onUnmounted(() => {
   <div v-else class="site">
     <header class="topbar">
       <div class="wrap top-inner">
-        <a class="brand" href="#/home"><img src="/icon.svg" alt="" width="35" height="35">Live<span>Study</span></a>
+        <a class="brand" href="#/home" aria-label="LiveStudy 首页"><img src="/icon.svg" alt="" width="35" height="35">Live<span>Study</span></a>
         <nav aria-label="主导航">
           <a v-for="item in nav" :key="item.path" :href="'#/' + item.path" :aria-current="path === item.path ? 'page' : undefined">
             <component :is="item.icon" :size="18" />{{ item.name }}

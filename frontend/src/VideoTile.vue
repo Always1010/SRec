@@ -31,11 +31,11 @@ defineEmits<{ favorite: [video: Video] }>()
 .tile:hover h3 { color: var(--accent) }
 .cover { position: relative; display: grid; place-items: center; aspect-ratio: 16/9; background: var(--soft); color: var(--accent); border-radius: 13px; overflow: hidden }
 .cover img { width: 100%; height: 100%; object-fit: cover; position: absolute }
-.cover span, .site .save { position: absolute; right: 8px; background: #0d202cb8; color: white; font-size: 12px; border-radius: 6px; padding: 2px 7px }
+.cover span, .site .save { position: absolute; right: 8px; background: #080a0fb8; color: white; font-size: 12px; border-radius: 6px; padding: 2px 7px }
 .cover span { bottom: 8px }
-.cover i { position: absolute; left: 0; bottom: 0; height: 4px; background: #23c8ad }
+.cover i { position: absolute; left: 0; bottom: 0; height: 4px; background: #639dff }
 .site .save { top: 8px; width: 32px; height: 32px }
-.site .save[aria-pressed=true] { background: #075f54; color: white }
+.site .save[aria-pressed=true] { background: var(--primary); color: white }
 .tile h3 { margin-top: 10px }
 .tile p { margin-top: 5px }
 </style>
