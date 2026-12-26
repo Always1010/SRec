@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowRight, BookOpenCheck, Star, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Radio, Video } from 'lucide-vue-next'
+import { ArrowRight, BookOpenCheck, Star, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Plus, Video } from 'lucide-vue-next'
 import { api, duration, historyOf, useData, watchUrl, type Config, type Health, type Job, type Note, type Question, type Room, type Video as Recording } from '../api'
 import LoadState from '../LoadState.vue'
 import VideoTile from '../VideoTile.vue'
@@ -15,24 +15,29 @@ const { data, error, busy, refresh, mutate } = useData(async () => {
   return { videos, rooms, jobs, notes, questions, health, config }
 }, 30000)
 
-const featured = computed(() => {
-  const rooms = data.value?.rooms || []
-  return rooms.find(r => r.recording) || rooms.find(r => r.live) || rooms.find(r => r.auto) || rooms[0]
+const counts = computed(() => {
+  const rooms = data.value?.rooms
+  if (!rooms || !data.value?.health.recorder) return null
+  return {
+    total: rooms.length,
+    live: rooms.filter(r => r.live).length,
+    recording: rooms.filter(r => r.recording).length,
+    auto: rooms.filter(r => r.auto).length,
+  }
 })
-const state = computed(() => {
-  const room = featured.value
-  if (!data.value?.health.recorder || !data.value.rooms) return '录播服务未连接'
-  if (!room) return '尚未添加直播间'
-  if (room.recording) return '正在录制'
-  if (room.live) return '直播中'
-  return room.auto ? '等待开播' : '自动录制已关闭'
+const roomTip = computed(() => {
+  const c = counts.value
+  if (!data.value?.health.recorder) return '录播服务未连接'
+  if (!c) return '暂时无法获取直播间状态'
+  if (!c.total) return '添加直播间，开播后自动录制'
+  return c.auto ? `${c.auto} 个直播间已开启自动录制` : '所有直播间均已关闭自动录制'
 })
 const recent = computed(() => historyOf(data.value?.videos || []).find(v => v.src && v.progress < v.duration - 3))
 const stats = computed(() => {
   const d = data.value!
   return [
     { path: 'library', icon: Clapperboard, label: '全部录播', value: d.videos.length },
-    { path: 'study', icon: CircleHelp, label: '面试题', value: d.questions.length },
+    { path: 'study', icon: CircleHelp, label: '问答', value: d.questions.length },
     { path: 'study?tab=notes', icon: NotebookPen, label: '我的笔记', value: d.notes.length },
     { path: 'study?tab=favorites', icon: Star, label: '我的收藏', value: d.videos.filter(v => v.favorite).length },
   ]
@@ -51,12 +56,16 @@ function favorite(v: Recording) {
         <div class="hero">
           <img :src="desk" alt="" />
           <div class="intro">
-            <span class="broadcast"><Radio :size="17" />直播监控</span>
-            <h1 class="cut">{{ featured?.name || (featured ? '直播间 ' + featured.room_id : '直播学习站') }}</h1>
-            <p class="state row"><i :class="{ online: data.health.recorder && (featured?.auto || featured?.live) }" />{{ state }}</p>
-            <p class="detail clamp">{{ !data.health.recorder || !data.rooms ? '请检查录播服务的连接状态。' : !featured ? '添加 B 站直播间，建立你的录播库。' :
-              featured.live ? featured.title : featured.auto ? '开播后自动录制，下播后整理学习资料。' : '进入直播监控，开启自动录制。' }}</p>
-            <a class="btn" href="#/rooms">{{ featured || !data.rooms ? '管理直播间' : '添加直播间' }}<ArrowRight :size="17" /></a>
+            <h1>直播间概览</h1>
+            <p class="detail" :class="{ warn: !counts }">{{ roomTip }}</p>
+            <dl class="metrics">
+              <div><dt>直播间总数</dt><dd>{{ counts?.total ?? '—' }}</dd></div>
+              <div><dt :class="{ live: counts?.live }">直播中</dt><dd>{{ counts?.live ?? '—' }}</dd></div>
+              <div><dt :class="{ recording: counts?.recording }">录制中</dt><dd>{{ counts?.recording ?? '—' }}</dd></div>
+            </dl>
+            <a v-if="!data.health.recorder" class="btn" href="#/settings">查看服务状态<ArrowRight :size="17" /></a>
+            <a v-else-if="counts?.total === 0" class="btn" href="#/rooms"><Plus :size="17" />添加直播间</a>
+            <a v-else class="btn" href="#/rooms">管理直播间<ArrowRight :size="17" /></a>
           </div>
         </div>
         <div class="panel overview">
@@ -116,9 +125,9 @@ function favorite(v: Recording) {
           </div>
           <div v-else class="panel steps">
             <a v-for="(step, i) in [
-              ['录制直播', featured?.auto ? state : '管理直播间与画质', 'rooms'],
+              ['录制直播', counts?.recording ? `正在录制 ${counts.recording} 个直播间` : '管理直播间与画质', 'rooms'],
               ['整理视频', data.config.paused ? '任务队列已暂停' : job?.stage || '剪去静音，校准弹幕时间', 'jobs'],
-              ['生成文稿与总结', !data.config.ai ? '仅转写字幕与文稿' : !data.health.whisper || !data.health.model ? '检查本地模型状态' : '转写字幕，提炼重点与面试题', 'settings']
+              ['生成文稿与总结', !data.config.ai ? '仅转写字幕与文稿' : !data.health.whisper || !data.health.model ? '检查本地模型状态' : '转写字幕，提炼重点与问答', 'settings']
             ]" :key="i" class="row" :href="'#/' + step[2]">
               <span>0{{ i + 1 }}</span>
               <div class="grow"><h3>{{ step[0] }}</h3><p class="small muted">{{ step[1] }}</p></div>
@@ -140,17 +149,24 @@ function favorite(v: Recording) {
 .welcome, .lower { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px }
 .lower > * { min-width: 0 }
 .hero { background: linear-gradient(113deg,#e2f8ee 2%,#caf3e5 56%,#a2e3d4); border: 1px solid #b5e7d8; position: relative; isolation: isolate; border-radius: 20px; overflow: hidden; color: #123d37; display: flex; align-items: center; min-height: 285px }
-.hero img { position: absolute; right: 0; bottom: 0; width: min(59%, 510px); z-index: -1; mask-image: linear-gradient(90deg, transparent 12%, #000 25%) }
-.intro { padding: 30px 0 30px 36px; width: 52% }
-.broadcast { display: inline-flex; align-items: center; gap: 7px; color: #006c5e; font-size: 14px; font-weight: 600 }
-.site .hero h1 { font-weight: 800; font-size: clamp(30px,3vw,41px); margin: 9px 0 4px; letter-spacing: -.02em }
-.state { font-size: 15px; font-weight: 600 }
-.state i { width: 8px; height: 8px; border-radius: 50%; background: #b97a22; margin-left: 3px; box-shadow: 0 0 0 4px #b97a2220 }
-.state .online { background: #059878; box-shadow: 0 0 0 4px #05987820 }
-.detail { color: #3e6862; font-size: 14px; margin: 9px 0 22px }
+.hero img { position: absolute; right: 1%; top: 50%; transform: translateY(-50%); width: 52%; z-index: -1 }
+.intro { padding: 28px 0 28px 36px; width: 49% }
+.site .hero h1 { font-weight: 800; font-size: clamp(28px,2.5vw,35px); letter-spacing: -.02em }
+.detail, .metrics dt { color: #375f58; font-size: 14px }
+.detail { margin-top: 4px }
+.detail.warn { color: var(--warning) }
+.metrics { display: flex; margin: 21px 0 24px; width: 100%; max-width: 325px; justify-content: space-between }
+.metrics div { flex: 1; text-align: center }
+.metrics div:first-child { flex: none; padding-right: 9% }
+.metrics div + div { border-left: 1px solid #44877340 }
+.metrics dt { white-space: nowrap }
+.metrics dd { margin: 4px 0 0; font: 700 30px/1.1 Arial,sans-serif }
+.metrics :is(.live, .recording)::before { content: ''; display: inline-block; vertical-align: 2px; background: var(--accent); width: 7px; height: 7px; border-radius: 50%; margin-right: 6px }
+.metrics .recording::before { background: #ef5555 }
 :root[data-theme="dark"] .hero { background: linear-gradient(110deg,#183e3c,#235e52); color: var(--text); border-color: #33685f }
-:root[data-theme="dark"] .hero :is(.broadcast, .detail) { color: #abeddb }
-:root[data-theme="dark"] .hero img { filter: brightness(.8) }
+:root[data-theme="dark"] .hero :is(.detail:not(.warn), dt) { color: #b9ecdf }
+:root[data-theme="dark"] .metrics div + div { border-color: #b9ecdf40 }
+:root[data-theme="dark"] .hero img { filter: brightness(.83) }
 .overview { display: flex; flex-direction: column }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); flex: 1; margin-top: 16px; gap: 14px }
 .stats a { padding: 12px 16px; border-radius: 12px; background: var(--bg); display: flex; flex-direction: column; justify-content: center }
@@ -185,7 +201,6 @@ function favorite(v: Recording) {
 }
 @media (max-width: 880px) {
   .welcome, .lower { grid-template-columns: minmax(0,1fr) }
-  .intro { width: 54% }
   .stats { grid-template-columns: repeat(4,1fr); margin: 0; gap: 5px }
   .overview h2 { display: none }
   .site .overview { padding: 13px 7px }
@@ -194,15 +209,27 @@ function favorite(v: Recording) {
   .dashboard, .lower { gap: 22px }
 }
 @media (max-width: 600px) {
-  .hero { min-height: 238px }
-  .hero img { width: 70%; right: -8%; bottom: 0 }
-  .intro { width: 61%; padding: 19px 0 19px 18px }
-  .site .hero h1 { font-size: 26px; margin: 4px 0 }
-  .hero .detail { width: 77%; font-size: 12px; margin-bottom: 14px }
+  .hero { min-height: 226px }
+  .hero img { width: 46%; right: -2% }
+  .intro { width: 57%; padding: 20px 0 20px 18px }
+  .site .hero h1 { font-size: 25px }
+  .hero .detail, .metrics dt { font-size: 12px }
+  .metrics { margin: 17px 0 19px }
+  .metrics div:first-child { padding-right: 6% }
+  .metrics dd { font-size: 24px }
+  .metrics :is(.live, .recording)::before { width: 5px; height: 5px; margin-right: 3px }
   .hero .btn { font-size: 13px; padding: 7px 12px }
   .stats span { font-size: 12px; gap: 3px }
   .stats svg { display: none }
   .stats strong { font-size: 22px }
   .site .reel { min-height: auto }
+}
+@media (max-width: 420px) {
+  .intro { width: 100%; padding: 20px }
+  .site .resume { padding: 13px 12px; gap: 5px }
+  .resume .link { font-size: 12px }
+  .hero img { width: 36%; right: 1%; top: 20% }
+  .metrics { max-width: none; margin-top: 23px }
+  .metrics div:first-child { flex: 1; padding-right: 0 }
 }
 </style>
