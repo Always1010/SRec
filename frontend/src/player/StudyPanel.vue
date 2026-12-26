@@ -10,7 +10,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   seek: [time: number], remove: [id: string], save: [text: string, time: number], reload: []
 }>()
-const tabs = ['总结', '文稿', '章节', '面试题', '弹幕', '笔记'] as const
+const tabs = ['总结', '文稿', '章节', '问答', '弹幕', '笔记'] as const
 const tab = ref<typeof tabs[number]>(props.detail.summary || props.detail.points.length || props.detail.notes_md ? '总结' : '文稿')
 const query = ref('')
 const keyword = computed(() => query.value.trim().toLocaleLowerCase())
@@ -171,13 +171,20 @@ defineExpose({ saved, showNotes })
         </button>
         <div v-if="!detail.chapters.length" class="empty"><FileText />这场录播暂无章节</div>
       </template>
-      <template v-else-if="tab === '面试题'">
+      <template v-else-if="tab === '问答'">
         <article v-for="(item,i) in detail.questions" :key="i">
-          <button class="question" @click="select(item.time)"><time>{{ clock(item.time) }}</time>{{ item.source }}</button>
+          <button class="question" @click="select(item.time)">
+            <time>{{ clock(item.time) }}</time>{{ item.answer ? '回看文稿原文' : item.source || '回看提问' }}
+          </button>
           <h3>{{ item.question }}</h3>
-          <details v-if="item.answer"><summary>参考答案</summary><p>{{ item.answer }}</p></details>
+          <details v-if="item.answer">
+            <summary>查看回答</summary>
+            <p>{{ item.answer }}</p>
+            <small v-if="item.source && item.source !== item.answer">文稿摘录 · {{ item.source }}</small>
+          </details>
+          <small v-else>尚未确认是否有答复</small>
         </article>
-        <div v-if="!detail.questions.length" class="empty"><FileText />这场录播暂无面试题</div>
+        <div v-if="!detail.questions.length" class="empty"><FileText />这场录播暂无问答</div>
       </template>
       <template v-else>
         <button v-if="noteError" class="error" @click="emit('reload')">{{ noteError }} · 点击重试</button>

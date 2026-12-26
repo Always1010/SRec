@@ -11,7 +11,7 @@ const danmaku = ref(false)
 const kind = ref('')
 const { data, error, refresh } = useData(() => api<Hit[]>('search?' + new URLSearchParams({ q: query, danmaku: String(danmaku.value) })))
 watch(danmaku, () => { kind.value = ''; refresh() })
-const labels: Record<string, string> = { title: '标题', segment: '文稿', summary: '总结', question: '面试题', note: '笔记', chapter: '章节', tag: '标签', danmaku: '弹幕' }
+const labels: Record<string, string> = { title: '标题', segment: '文稿', summary: '总结', question: '问答', note: '笔记', chapter: '章节', tag: '标签', danmaku: '弹幕' }
 const kinds = computed(() => [...new Set(data.value?.map(hit => hit.kind))])
 const results = computed(() => data.value?.filter(hit => !kind.value || hit.kind === kind.value))
 

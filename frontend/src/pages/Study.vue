@@ -8,10 +8,10 @@ import VideoTile from '../VideoTile.vue'
 
 const props = defineProps<{ params: URLSearchParams }>()
 const tabs = [
-  { id: 'questions', name: '面试题', empty: '总结生成后，可在这里复习直播中提到的面试题。' },
+  { id: 'questions', name: '问答', empty: '生成总结后，文稿中的问答和观众提问会汇集在这里。' },
   { id: 'notes', name: '我的笔记', empty: '观看录播时记下的笔记会按时间汇集在这里。' },
   { id: 'favorites', name: '我的收藏', empty: '点击录播上的星标，收藏想重看的视频。' },
-  { id: 'tags', name: '知识标签', empty: '总结中的知识标签会自动按主题归类。' },
+  { id: 'tags', name: '主题标签', empty: '总结中的标签会自动按主题归类。' },
 ]
 const tab = computed(() => tabs.find(t => t.id === props.params.get('tab')) || tabs[0])
 const query = ref('')
@@ -57,8 +57,8 @@ function unstar(v: Video) {
             <ChevronDown :size="18" />
           </summary>
           <div class="answer">
-            <span class="small muted">{{ q.source || '参考答案' }}</span>
-            <p>{{ q.answer || '点击下方时间点，回看直播讲解。' }}</p>
+            <span v-if="q.source" class="small muted">{{ q.answer ? '文稿摘录' : q.source }}<template v-if="q.answer && q.source !== q.answer"> · {{ q.source }}</template></span>
+            <p>{{ q.answer || '尚未确认是否有答复，可点击下方时间回看。' }}</p>
           </div>
         </details>
         <Moment :item="q" />

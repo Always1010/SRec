@@ -78,7 +78,7 @@ async function save() {
           <section class="panel">
             <h2 class="row"><Sparkles :size="20" />学习资料</h2>
             <div class="between setting">
-              <span class="grow">自动生成 AI 总结<small>提炼章节、知识点和面试题。关闭后仍会转写字幕和文稿。</small></span>
+              <span class="grow">自动生成 AI 总结<small>按录播内容整理章节、要点和问答。关闭后仍会转写字幕和文稿。</small></span>
               <Switch label="自动生成 AI 总结" :on="config.ai" @toggle="edit({ai:$event})" />
             </div>
           </section>
