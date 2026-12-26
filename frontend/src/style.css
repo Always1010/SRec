@@ -79,7 +79,7 @@ a { text-decoration: none; color: inherit }
 .top-inner, .brand, .global-search, .topbar nav, .topbar nav a { display: flex; align-items: center }
 .top-inner { gap: 6px; height: 66px }
 .brand { color: var(--text); font: 700 23px/1 Arial, sans-serif; letter-spacing: -1px }
-.brand img { margin-right: 9px }
+.topbar nav a svg { display: none }
 .brand span { color: var(--accent) }
 .topbar nav { align-self: stretch; margin-left: clamp(16px, 3vw, 48px); gap: clamp(14px, 2.2vw, 36px) }
 .topbar nav a { position: relative; height: 100%; gap: 7px; font-weight: 500; font-size: 15px; white-space: nowrap; color: var(--muted) }
@@ -92,7 +92,7 @@ a { text-decoration: none; color: inherit }
 .global-search:focus-within { border-color: var(--accent) }
 .global-search kbd { border: 1px solid var(--line); padding: 0 6px; background: var(--card); font: 13px/20px monospace; border-radius: 5px }
 @media (max-width: 1120px) {
-  .topbar nav a svg, .global-search kbd { display: none }
+  .global-search kbd { display: none }
   .topbar nav { gap: 20px; margin-left: 20px }
 }
 @media (max-width: 880px) {
@@ -106,8 +106,7 @@ a { text-decoration: none; color: inherit }
   .topbar nav a[aria-current]::after { display: none }
 }
 @media (max-width: 600px) {
-  .brand { font-size: 0 }
-  .brand img { margin-right: 7px; width: 33px; height: 33px }
+  .brand { font-size: 18px; margin-right: 9px; letter-spacing: -.6px }
   .global-search { flex: 1 }
   .global-search button { width: 32px }
   .global-search input { font-size: 16px }

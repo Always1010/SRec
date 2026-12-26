@@ -132,12 +132,11 @@ function record(r: Room) {
     <div v-else class="rooms">
       <article v-for="r in visible" :key="route(r)" class="panel">
         <div class="row heading">
-          <span class="avatar">{{ Array.from(r.name)[0] }}</span>
           <div class="grow">
             <h2 class="cut">{{ r.name }}</h2>
             <a class="room-link muted small" :href="link(r.platform, r.room_id)" target="_blank" rel="noopener noreferrer" :title="'打开直播间'">{{ r.platform === 'douyin' ? '抖音' : 'B 站' }} · {{ r.room_id }} <ExternalLink :size="12" /></a>
           </div>
-          <span class="tag" :class="{active: r.live, recording: r.recording}"><Radio :size="15" />
+          <span class="tag" :class="{active: r.live, recording: r.recording}">
             {{ r.recording ? '录制中' : r.error ? '待重试' : r.live ? '直播中' : '未开播' }}
           </span>
         </div>
@@ -193,7 +192,6 @@ function record(r: Room) {
 .add p, article p { margin-top: 10px }
 .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px,100%),1fr)); gap: 18px }
 .heading { gap: 13px }
-.avatar { display: grid; place-items: center; width: 47px; height: 47px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 21px; font-weight: 700 }
 .site .recording { color: white; background: var(--primary) }
 .param { min-height: 24px; margin-top: 18px; font-size: 14px }
 .controls { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px }
