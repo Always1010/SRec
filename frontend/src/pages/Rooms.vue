@@ -144,11 +144,19 @@ function record(r: Room) {
         <p v-if="r.error" role="status" class="warn small">{{ r.error }}</p>
         <p v-else class="cut muted">{{ r.title || '暂无直播标题' }}</p>
         <div class="between param">自动录制<Switch label="自动录制" :on="r.auto" :disabled="busy" @toggle="edit(r, { auto: $event })" /></div>
-        <div v-if="r.platform === 'douyin'" class="between param">最近检查<span class="muted small">{{ r.checked?.slice(11, 19) || '等待检查' }}</span></div>
-        <div v-else class="between param">
+        <div class="between param">
+          <span>最近检查</span>
+          <span class="muted small">
+            {{ r.platform === 'bilibili' ? '录播姬' : '抖音' }} ·
+            <time v-if="r.checked" :datetime="r.checked" :title="r.checked.slice(0, 19).replace('T', ' ')">{{ r.checked.slice(11, 19) }}</time>
+            <template v-else>等待检查</template>
+          </span>
+        </div>
+        <div v-if="r.platform === 'bilibili'" class="between param">
           <span>保存弹幕 <span v-if="r.danmaku" class="muted small">{{ r.connected ? '已连接' : '未连接' }}</span></span>
           <Switch label="保存弹幕" :on="r.danmaku" :disabled="busy" @toggle="edit(r, { danmaku: $event })" />
         </div>
+        <div v-else class="between param">保存弹幕<span class="muted small">暂不支持</span></div>
         <label class="between param">优先录制画质<Quality :value="r.quality" :disabled="busy" @change="edit(r, { quality: $event })" /></label>
         <div class="between controls">
           <button class="icon" :disabled="busy || r.recording" :title="r.recording ? '请先停止录制' : '移除直播间'" aria-label="移除直播间" @click="remove(r)"><Trash2 /></button>
@@ -187,7 +195,7 @@ function record(r: Room) {
 .heading { gap: 13px }
 .avatar { display: grid; place-items: center; width: 47px; height: 47px; border-radius: 50%; background: var(--soft); color: var(--accent); font-size: 21px; font-weight: 700 }
 .site .recording { color: white; background: var(--primary) }
-.param { margin-top: 18px; font-size: 14px }
+.param { min-height: 24px; margin-top: 18px; font-size: 14px }
 .controls { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px }
 @media(max-width: 480px) {
   .add .field, .add .btn { padding-inline: 10px; font-size: 13px }

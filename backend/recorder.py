@@ -9,7 +9,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .common import ARCHIVE, BIN, MODELS, db, encode, settings
+from .common import ARCHIVE, BIN, MODELS, db, encode, now, settings
 from .room_input import resolve
 from . import douyin
 
@@ -82,12 +82,13 @@ def bili_rooms():
     result = gql("""{rooms{name title recording streaming danmakuConnected roomConfig{
         roomId autoRecord optionalRecordingQuality{hasValue value} optionalRecordDanmaku{hasValue value}
     }}}""")
+    checked = now()  # Successful local recorder read, not its upstream poll time.
     defaults = settings()
     items = []
     for room in result['rooms']:
         config = room['roomConfig']
         q, d = config['optionalRecordingQuality'], config['optionalRecordDanmaku']
-        items.append(dict(platform='bilibili', room_id=config['roomId'], auto=config['autoRecord'],
+        items.append(dict(platform='bilibili', checked=checked, room_id=config['roomId'], auto=config['autoRecord'],
             quality=re.sub('[^0-9]','',q['value'].split(',')[0]) if q['hasValue'] else defaults['quality'],
             danmaku=d['value'] if d['hasValue'] else defaults['danmaku'],
             name=room['name'] or str(config['roomId']),title=room['title'] or '',
