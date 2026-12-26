@@ -2,7 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")"/..
 root=$(realpath ..)
-units=(bili-recorder.service live-study.service bili-worker.service)
+# Keep managing the installed unit when an existing site predates the project rename.
+web=live-study.service
+for file in /etc/systemd/system/*.service; do
+  [[ -f "$file" && -r "$file" && ! -L "$file" ]] || continue
+  if grep -Fqx "WorkingDirectory=$root/code" "$file" &&
+     grep -Fq "ExecStart=$root/runtime/venv/bin/python -m uvicorn backend.app:app " "$file"; then
+    web=${file##*/}
+    break
+  fi
+done
+units=(bili-recorder.service "$web" bili-worker.service)
 case "${1:-status}" in
   install)
     [[ $(id -un) == ubuntu && "$root" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo '需由 ubuntu 用户在无空格的标准目录运行'; exit 1; }
@@ -10,7 +20,9 @@ case "${1:-status}" in
     test -x "$root/vendor/recorder/BililiveRecorder.Cli"
     mkdir -p /data/share/直播录播
     for name in "${units[@]}"; do
-      sed "s|@ROOT@|$root|g" "deploy/$name" | sudo tee "/etc/systemd/system/$name" >/dev/null
+      template=$name
+      if [[ $name == "$web" ]]; then template=live-study.service; fi
+      sed "s|@ROOT@|$root|g; s|live-study.service|$web|g" "deploy/$template" | sudo tee "/etc/systemd/system/$name" >/dev/null
     done
     sudo systemctl daemon-reload
     sudo systemctl enable --now "${units[@]}"
@@ -20,6 +32,7 @@ case "${1:-status}" in
       touch "$root/runtime/initialized"
     fi
     ;;
+  restart-app) sudo systemctl restart "$web" bili-worker.service ;;
   status) systemctl --no-pager --lines=2 status "${units[@]}" ;;
   start|stop|restart) sudo systemctl "$1" "${units[@]}" ;;
   uninstall)
@@ -30,5 +43,5 @@ case "${1:-status}" in
     sudo systemctl daemon-reload
     echo '已移除服务注册。项目、运行数据及归档全部保留。'
     ;;
-  *) echo '用法：service.sh {install|status|start|stop|restart|uninstall}'; exit 2 ;;
+  *) echo '用法：service.sh {install|status|start|stop|restart|restart-app|uninstall}'; exit 2 ;;
 esac
