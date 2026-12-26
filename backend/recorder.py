@@ -11,11 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .common import ARCHIVE, BIN, MODELS, db, encode, settings
 from .room_input import resolve
+from . import douyin
 
 api = APIRouter(prefix="/api")
 _add_lock = Lock()
 URL = 'http://127.0.0.1:2356/graphql'
-Quality = Literal['80','150','250','400','10000']
+Quality = douyin.Quality
 
 class Body(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
@@ -36,6 +37,7 @@ class EditRoom(Defaults):
     auto: bool | None = None
 
 class AddRoom(Body):
+    platform: Literal['bilibili', 'douyin'] = 'bilibili'
     room: str = Field(max_length=512)
 
 def gql(query, **variables):
@@ -76,8 +78,7 @@ def configure(data):
                   optionalWebHookUrlsV2=option('http://127.0.0.1:8787/internal/recorder'))
     gql('mutation($cfg:SetGlobalConfigType!){setConfig(config:$cfg){optionalRecordingQuality{value}}}',cfg=config)
 
-@api.get('/rooms')
-def rooms():
+def bili_rooms():
     result = gql("""{rooms{name title recording streaming danmakuConnected roomConfig{
         roomId autoRecord optionalRecordingQuality{hasValue value} optionalRecordDanmaku{hasValue value}
     }}}""")
@@ -86,13 +87,23 @@ def rooms():
     for room in result['rooms']:
         config = room['roomConfig']
         q, d = config['optionalRecordingQuality'], config['optionalRecordDanmaku']
-        items.append(dict(room_id=config['roomId'], auto=config['autoRecord'],
+        items.append(dict(platform='bilibili', room_id=config['roomId'], auto=config['autoRecord'],
             quality=re.sub('[^0-9]','',q['value'].split(',')[0]) if q['hasValue'] else defaults['quality'],
             danmaku=d['value'] if d['hasValue'] else defaults['danmaku'],
             name=room['name'] or str(config['roomId']),title=room['title'] or '',
             live=room['streaming'],recording=room['recording'],avatar='',
             connected=room['danmakuConnected']))
     return items
+
+@api.get('/rooms')
+def rooms():
+    try:
+        items = bili_rooms()
+    except HTTPException:
+        # The two recorders are independent. /status reports the Bilibili outage.
+        items = []
+    return items + douyin.rooms()
+
 
 def action(name, rid):
     if not 0 < rid <= 2147483647:
@@ -105,6 +116,8 @@ def action(name, rid):
 
 @api.post('/rooms')
 def add(data:AddRoom):
+    if data.platform == 'douyin' or re.match(r'^(?:https?://)?live\.douyin\.com/', data.room.strip(), re.I):
+        return douyin.add(data.room)
     rid = resolve(data.room)
     # Keep direct room IDs independent of the profile lookup service.
     with _add_lock:
@@ -122,13 +135,13 @@ def edit(rid:int,data:EditRoom):
 
 @api.delete('/rooms/{rid}')
 def remove(rid:int):
-    if any(r['room_id']==rid and r['recording'] for r in rooms()):
+    if any(r['room_id']==rid and r['recording'] for r in bili_rooms()):
         raise HTTPException(409,'请先停止当前录制')
     return action('removeRoom',rid)
 
 @api.post('/rooms/{rid}/{command}')
 def control(rid:int,command:Literal['start','stop']):
-    if command=='start' and not any(r['room_id']==rid and r['live'] for r in rooms()):
+    if command=='start' and not any(r['room_id']==rid and r['live'] for r in bili_rooms()):
         raise HTTPException(409,'直播间尚未开播')
     return action(command+'Recording',rid)
 

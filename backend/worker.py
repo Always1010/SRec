@@ -13,7 +13,9 @@ from pathlib import Path
 from .common import ARCHIVE, BIN, MODELS, REC, RUNTIME, db, encode, init, now, settings
 from .library import inside, publish, read_info
 from .queue import scan
-from .recorder import rooms
+from fastapi import HTTPException
+from .recorder import bili_rooms
+from . import douyin
 
 log=logging.getLogger('worker')
 
@@ -139,7 +141,8 @@ def execute(job):
         if digest(stage/'视频.mp4')!=digest(folder/'视频.mp4') or not ready_for_cleanup():
             raise processor.ReviewRequired('源文件变化或校验未通过，请检查归档')
         if any(p.exists() for p in sources):
-            if any(r['room_id']==job['room_id'] and r['recording'] for r in rooms()):
+            if (job['room_id'] in douyin.active() if job['room_id'] < 0 else
+                    any(r['room_id']==job['room_id'] and r['recording'] for r in bili_rooms())):
                 raise processor.ReviewRequired('主播已重新开播，暂时保留临时文件')
             for i,p in enumerate(sources,1):
                 if not p.is_file(): continue
@@ -167,8 +170,13 @@ def main():
             except Exception:
                 log.exception("备份失败，不影响录制和处理")
         try:
-            active={r['room_id'] for r in rooms() if r['recording']}
-            scan(active)
+            try:
+                active={r['room_id'] for r in bili_rooms() if r['recording']}
+            except HTTPException:
+                # Never finalize a Bilibili source when its recording state is unknown.
+                scan(douyin.active(), douyin_only=True)
+            else:
+                scan(active | douyin.active())
             if not settings()['paused'] and shutil.disk_usage(ARCHIVE).free>50*2**30:
                 job=claim()
                 if job:

@@ -58,13 +58,13 @@ def webhook(request:Request, event:dict):
         register(path,data['SessionId'],int(data['RoomId']),data.get('Name'),data.get('Title'),started,kind=='FileClosed')
     return {'ok':True}
 
-def scan(active,quiet=100):
+def scan(active,quiet=100,*,douyin_only=False):
     """Wait for a full quiet window even after FileClosed; handle interrupted sessions."""
     with db() as c:
         tracked={r['path']:r for r in c.execute("""SELECT clips.*,jobs.status,jobs.room_id
           FROM clips JOIN jobs ON jobs.id=clips.job_id""")}
     prior={}
-    for source in sorted(REC.glob('*/*.flv')):
+    for source in ([] if douyin_only else sorted(REC.glob('*/*.flv'))):
         path=str(source.relative_to(REC))
         if source.is_symlink() or source.parent.is_symlink() or path in tracked:
             continue
@@ -82,7 +82,7 @@ def scan(active,quiet=100):
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         for job in c.execute("SELECT id,room_id FROM jobs WHERE status='collecting'").fetchall():
-            if job['room_id'] in active: continue
+            if job['room_id'] in active or (douyin_only and job['room_id'] > 0): continue
             clips=c.execute("SELECT * FROM clips WHERE job_id=?",(job['id'],)).fetchall()
             if not clips: continue
             stable=True

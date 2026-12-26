@@ -7,12 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import common, recorder, library, queue
+from . import common, recorder, library, queue, douyin, capture
 
 @asynccontextmanager
 async def lifespan(app):
     common.init()
-    yield
+    async with capture.monitor():
+        yield
 
 app = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 networks = [ipaddress.ip_network(n) for n in
@@ -40,6 +41,6 @@ async def lan(request: Request, call_next):
         response.headers['Cache-Control']='no-store'
     return response
 
-for router in (library.api,recorder.api,queue.api):
+for router in (library.api,douyin.api,recorder.api,queue.api):
     app.include_router(router)
 app.mount('/',StaticFiles(directory=common.ROOT/'releases/current',html=True),name='frontend')

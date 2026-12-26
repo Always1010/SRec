@@ -41,6 +41,11 @@ def init():
         c.executescript("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS douyin_rooms(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, web_id TEXT UNIQUE NOT NULL, uid TEXT UNIQUE NOT NULL,
+          name TEXT NOT NULL, title TEXT, quality TEXT, auto INTEGER DEFAULT 1, live INTEGER DEFAULT 0,
+          recording INTEGER DEFAULT 0, session TEXT, manual TEXT DEFAULT '', suppressed TEXT DEFAULT '',
+          error TEXT DEFAULT '', checked TEXT);
         CREATE TABLE IF NOT EXISTS videos(
           id TEXT PRIMARY KEY,room_id INTEGER,owner TEXT,title TEXT,started_at TEXT,
           folder TEXT UNIQUE,duration REAL,tags TEXT,summary TEXT,status TEXT,
