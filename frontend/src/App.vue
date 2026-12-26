@@ -36,7 +36,7 @@ watch(theme, value => {
 watch(hash, () => {
   query.value = params.value.get('q') || ''
   const title = nav.find(item => item.path === path.value)?.name ||
-    ({ search: '搜索', watch: '播放', settings: '设置' } as Record<string, string>)[path.value]
+    ({ search: '搜索', watch: '播放', settings: '设置', license: '开源许可' } as Record<string, string>)[path.value]
   document.title = (title || '直播学习站') + ' · LiveStudy'
 }, { immediate: true })
 

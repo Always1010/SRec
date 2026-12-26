@@ -104,6 +104,7 @@ async function save() {
               <p v-if="status.free_gb <= 50" class="warn small">剩余空间不足，处理队列需要超过 50 GB 的可用空间。</p>
             </template>
           </section>
+          <a href="#/license" class="link">开源许可与版权声明 · GPLv3</a>
         </aside>
       </div>
     </LoadState>
