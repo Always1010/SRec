@@ -55,6 +55,9 @@ class RustIngestTest(TestCase):
         return queue.jobs()[0]['id']
 
     def test_restart_recovery_order_and_engine_isolation(self):
+        with common.db() as c:
+            c.execute("""INSERT INTO rust_rooms(id,platform,rid,auto,quality,danmaku,mode)
+                         VALUES('synthetic-streamer','bilibili','123',1,'720p',1,'normal')""")
         key = self.queued()
         # Reinitialization must preserve the accepted manifest and deduplication.
         common.init()
@@ -67,6 +70,8 @@ class RustIngestTest(TestCase):
             c.execute("INSERT INTO jobs(id,status,engine,started_at,owner,title) VALUES('old','queued','legacy',?,'示例','旧场次')", (common.now(),))
         job = worker.claim()
         self.assertEqual(job['id'], key)
+        self.assertEqual(job['quality'], '720p')
+        self.assertTrue(job['keep_original'])  # Recovered history predates the cleanup policy.
         self.assertEqual(job['started_at'], '2020-01-01T08:00:00+08:00')
         self.assertIsNone(worker.claim())
         self.enabled.return_value = False

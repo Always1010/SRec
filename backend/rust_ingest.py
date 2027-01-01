@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from .common import TZ, db, encode, now
+from .common import TZ, db, encode, may_remove_originals, now, quality_name, settings
 from .queue import job_key
 from . import rust_engine
 
@@ -146,10 +146,15 @@ def _observe(session, platform, quiet):
     if platform == 'douyin':
         rid = -rid
     with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        room = c.execute('SELECT quality FROM rust_rooms WHERE id=?', (streamer,)).fetchone()
+        quality = quality_name(room['quality']) if room else settings()['quality']
         c.execute("""INSERT OR IGNORE INTO jobs(id,room_id,title,owner,started_at,status,
-          stage,progress,updated_at,engine) VALUES(?,?,?,?,?,'collecting','等待分段稳定',0,?,'rust-srec')""",
+          stage,progress,updated_at,engine,quality,keep_original)
+          VALUES(?,?,?,?,?,'collecting','等待分段稳定',0,?,'rust-srec',?,?)""",
                   (key, rid, session.get('title') or '未命名直播',
-                   session.get('streamer_name') or streamer, started, now()))
+                   session.get('streamer_name') or streamer, started, now(), quality,
+                   not may_remove_originals(c, started)))
         c.execute('INSERT OR IGNORE INTO rust_sessions(id,job_id) VALUES(?,?)', (sid, key))
     snapshot = manifest(session)
     encoded = encode(snapshot)
@@ -194,9 +199,9 @@ def scan(quiet=100):
     # must not make an incomplete list look like a successful recovery sweep.
     sessions = list(pages('/sessions'))
     with db() as c:
-        recent = {r['id'] for r in c.execute("""SELECT r.id,r.checked_at FROM rust_sessions r
-          JOIN jobs j ON j.id=r.job_id WHERE j.status='done' AND r.checked_at IS NOT NULL""")
-                  if time.time() - _timestamp(r['checked_at']) < 3600}
+        recent = {r['id'] for r in c.execute("""SELECT r.id,r.checked_at,j.originals_removed FROM rust_sessions r
+          JOIN jobs j ON j.id=r.job_id WHERE j.originals_removed=1 OR (j.status='done' AND r.checked_at IS NOT NULL)""")
+                  if r['originals_removed'] or time.time() - _timestamp(r['checked_at']) < 3600}
     for session in sessions:
         if not session.get('end_time') or session.get('is_live') is True:
             continue

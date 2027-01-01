@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from typing import Literal
 
-from .common import REC, TZ, db, now
+from .common import REC, TZ, db, may_remove_originals, now, quality_name, settings
 from .library import inside
 from .recorder import Body
 
@@ -38,8 +38,8 @@ def register(path, session, rid, owner, title, started, closed):
             # A truly late fragment should not change a completed timeline.
             key=job_key(session+path)
         c.execute("""INSERT OR IGNORE INTO jobs(id,room_id,title,owner,started_at,status,stage,
-                     progress,updated_at) VALUES(?,?,?,?,?,'collecting','正在录制',0,?)""",
-                  (key,rid,title or '未命名直播',owner or str(rid),started,now()))
+                     progress,updated_at,keep_original) VALUES(?,?,?,?,?,'collecting','正在录制',0,?,?)""",
+                  (key,rid,title or '未命名直播',owner or str(rid),started,now(),not may_remove_originals(c,started)))
         c.execute("UPDATE jobs SET started_at=min(started_at,?),updated_at=? WHERE id=?",(started,now(),key))
         c.execute('INSERT INTO clips(path,job_id,closed,stamp,bytes) VALUES(?,?,?,?,?)',(path,key,closed,stamp,size))
     return key
@@ -61,8 +61,9 @@ def webhook(request:Request, event:dict):
         register(path,data['SessionId'],int(data['RoomId']),data.get('Name'),data.get('Title'),started,kind=='FileClosed')
     return {'ok':True}
 
-def scan(active,quiet=100,*,douyin_only=False):
+def scan(active,quiet=100,*,douyin_only=False,qualities=None):
     """Wait for a full quiet window even after FileClosed; handle interrupted sessions."""
+    default=settings()['quality']
     with db() as c:
         tracked={r['path']:r for r in c.execute("""SELECT clips.*,jobs.status,jobs.room_id
           FROM clips JOIN jobs ON jobs.id=clips.job_id""")}
@@ -102,7 +103,13 @@ def scan(active,quiet=100,*,douyin_only=False):
                     stable=False
                 if time.time()-max(clip['stamp'],stat.st_mtime)<quiet: stable=False
             if stable:
-                c.execute("UPDATE jobs SET status='queued',stage='等待处理',updated_at=? WHERE id=?",(now(),job['id']))
+                rid=job['room_id']
+                quality=(qualities or {}).get(rid,default)
+                if rid < 0:
+                    room=c.execute('SELECT quality FROM douyin_rooms WHERE id=?',(-rid,)).fetchone()
+                    if room: quality=room['quality']
+                c.execute("UPDATE jobs SET status='queued',stage='等待处理',quality=?,updated_at=? WHERE id=?",
+                          (quality_name(quality),now(),job['id']))
 
 @api.get('/api/jobs')
 def jobs():

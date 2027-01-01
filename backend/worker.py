@@ -101,6 +101,8 @@ def execute(job):
     import processor
     key=job['id']
     cfg=settings()|dict(bin_dir=str(BIN),models_dir=str(MODELS))
+    if job.get('quality'):
+        cfg['quality']=job['quality']
     folder=ARCHIVE/job['folder']
     if inside(ARCHIVE,job['folder'])!=folder:
         raise ValueError('请检查归档目录')
@@ -224,12 +226,13 @@ def main():
                     rust_ingest.scan()
                 else:
                     try:
-                        active={r['room_id'] for r in bili_rooms() if r['recording']}
+                        rooms=bili_rooms()
+                        active={r['room_id'] for r in rooms if r['recording']}
                     except HTTPException:
                         # Never finalize a Bilibili source when its recording state is unknown.
                         scan(douyin.active(), douyin_only=True)
                     else:
-                        scan(active | douyin.active())
+                        scan(active | douyin.active(), qualities={r['room_id']:r['quality'] for r in rooms})
             except Exception:
                 # Already accepted sources and published-video retries do not
                 # depend on a recorder connection. Leave discovery to retry.

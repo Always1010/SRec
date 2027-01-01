@@ -20,8 +20,9 @@ class QueueTest(TestCase):
                         queue.register(p,'session',123,'示例主播','直播',common.now(),closed)
                 queue.scan({123},0)
                 self.assertEqual(queue.jobs(),[])
-                queue.scan(set(),0)
+                queue.scan(set(),0,qualities={123:'720p'})
                 queue.scan(set(),0)
                 self.assertEqual(len(queue.jobs()),2)
                 with common.db() as c:
+                    self.assertEqual({r['quality'] for r in c.execute('SELECT quality FROM jobs')},{'720p'})
                     self.assertEqual(c.execute('select count(*) from clips where closed=1').fetchone()[0],3)
