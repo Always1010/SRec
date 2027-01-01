@@ -35,6 +35,21 @@ class DouyinTest(TestCase):
         self.assertRaises(HTTPException, capture.refresh, 1, replace(self.info, uid='other'))
         self.assertTrue(capture.refresh(1, replace(self.info, session='two')))
 
+    @patch('backend.recorder.gql')
+    def test_inherited_quality_and_stream_fallback(self, gql):
+        recorder.save(recorder.Preferences(quality='720p'))
+        self.assertEqual(douyin.rooms()[0]['quality'], '720p')
+        douyin.edit('test_id', douyin.Edit(quality='1080p'))
+        recorder.save(recorder.Preferences(quality='360p'))
+        self.assertEqual(douyin.rooms()[0]['quality'], '1080p')
+        douyin.edit('test_id', douyin.Edit(quality='default'))
+        self.assertEqual(douyin.rooms()[0]['quality'], '360p')
+        recorder.edit(123, recorder.EditRoom(quality='default'))
+        self.assertFalse(gql.call_args.kwargs['cfg']['optionalRecordingQuality']['hasValue'])
+        streams = dict(ORIGIN='https://test.douyincdn.com/source', HD1='https://test.douyincdn.com/hd')
+        self.assertEqual(douyin.stream_url(streams, '360p'), streams['HD1'])
+        self.assertEqual(douyin.stream_url(streams, 'source'), streams['ORIGIN'])
+
     @patch('backend.capture.httpx.stream')
     def test_stream_redirects_remain_on_media_hosts(self, stream):
         initial = 'https://test.douyincdn.com/video.flv'

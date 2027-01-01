@@ -2,13 +2,13 @@
 import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
-from .common import db, now, settings
+from .common import OLD_QUALITY, db, now, settings
 from . import rust_engine
 
 api = APIRouter(prefix='/api/rooms/douyin')
@@ -20,7 +20,16 @@ PARAMS = dict(aid=6383, app_name='douyin_web', live_id=1, device_platform='web',
               browser_language='zh-CN', browser_platform='Win32', browser_name='Chrome',
               browser_version='131.0.0.0')
 ROOM = re.compile(r'(?:(?:https?://)?live\.douyin\.com/)?([a-zA-Z0-9_.-]{1,64})/?(?:[?#].*)?', re.I)
-Quality = Literal['80', '150', '250', '400', '10000']
+
+
+def _legacy_quality(value):
+    # Old browser tabs may still submit platform codes. Leave unknown inputs
+    # to Literal validation instead of silently accepting a fallback quality.
+    return OLD_QUALITY.get(value, value) if isinstance(value, str) else value
+
+
+Quality = Annotated[Literal['360p', '480p', '720p', '1080p', 'source'], BeforeValidator(_legacy_quality)]
+RoomQuality = Quality | Literal['default']
 
 
 @dataclass(frozen=True)
@@ -76,8 +85,8 @@ def media_url(value):
 
 
 def stream_url(streams: dict, quality: str) -> str:
-    preferred = {'80': 'SD2', '150': 'SD1', '250': 'HD1', '400': 'FULL_HD1', '10000': 'ORIGIN'}
-    for level in dict.fromkeys([preferred[quality], *preferred.values(), *streams]):
+    preferred = [rust_engine.DOUYIN_LEVELS[q][-1] for q in rust_engine.quality_order(quality)]
+    for level in dict.fromkeys([*preferred, *streams]):
         url = media_url(streams.get(level))
         if url:
             return url
@@ -87,12 +96,12 @@ def stream_url(streams: dict, quality: str) -> str:
 def add(value: str):
     web_id = parse(value)
     info = lookup(web_id)
-    quality = settings()['quality']
     try:
         with db() as c:
-            c.execute("""INSERT INTO douyin_rooms(web_id,uid,name,title,quality,live,session,checked)
-                         VALUES(?,?,?,?,?,?,?,?)""",
-                      (web_id, info.uid, info.name, info.title, quality, info.live, info.session, now()))
+            c.execute('BEGIN IMMEDIATE')
+            c.execute("""INSERT INTO douyin_rooms(web_id,uid,name,title,quality,inherit_quality,live,session,checked)
+                         VALUES(?,?,?,?,?,1,?,?,?)""",
+                      (web_id, info.uid, info.name, info.title, settings()['quality'], info.live, info.session, now()))
     except sqlite3.IntegrityError as exc:
         raise HTTPException(409, '已经在监控列表中') from exc
     return {'ok': True}
@@ -102,6 +111,7 @@ def rooms():
     with db() as c:
         return [dict(platform='douyin', room_id=r['web_id'], name=r['name'], title=r['title'],
                      auto=bool(r['auto']), quality=r['quality'], live=bool(r['live']),
+                     inherit_quality=bool(r['inherit_quality']),
                      recording=bool(r['recording']), danmaku=False, avatar='', connected=False,
                      error=r['error'], checked=r['checked'])
                 for r in c.execute('SELECT * FROM douyin_rooms ORDER BY id')]
@@ -116,7 +126,7 @@ def active():
 class Edit(BaseModel):
     model_config = ConfigDict(extra='forbid')
     auto: bool | None = None
-    quality: Quality | None = None
+    quality: RoomQuality | None = None
     danmaku: bool | None = None
 
 
@@ -136,8 +146,11 @@ def edit(web_id: str, data: Edit):
         raise HTTPException(409, '旧版引擎不支持抖音弹幕')
     with db() as c:
         current(c, web_id)
-        c.execute("""UPDATE douyin_rooms SET auto=coalesce(?,auto),quality=coalesce(?,quality)
-                     WHERE web_id=?""", (data.auto, data.quality, web_id))
+        inherit = None if data.quality is None else data.quality == 'default'
+        quality = settings()['quality'] if inherit else data.quality
+        c.execute("""UPDATE douyin_rooms SET auto=coalesce(?,auto),quality=coalesce(?,quality),
+                     inherit_quality=coalesce(?,inherit_quality) WHERE web_id=?""",
+                  (data.auto, quality, inherit, web_id))
     return {'ok': True}
 
 

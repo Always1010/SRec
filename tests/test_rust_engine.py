@@ -50,10 +50,45 @@ class EngineTest(TestCase):
         self.assertEqual(self.remote['0']['url'], 'https://live.douyin.com/demo')
         self.assertFalse(self.remote['0']['streamer_specific_config']['record_danmu'])
         self.assertEqual(self.remote['1']['streamer_specific_config']['platform_extras']['quality'], 80)
-        self.assertEqual(len(recorder.rooms()), 2)
+        self.assertEqual([(r['quality'], r['inherit_quality']) for r in recorder.rooms()],
+                         [('720p', False), ('360p', True)])
+        recorder.save(recorder.Preferences(quality='1080p'))
+        self.assertEqual(self.remote['1']['streamer_specific_config']['platform_extras']['quality'], 400)
+        self.assertEqual([r['quality'] for r in recorder.rooms()], ['720p', '1080p'])
+        douyin.edit('demo', douyin.Edit(quality='default'))
+        self.assertTrue(recorder.rooms()[0]['inherit_quality'])
+        config = self.remote['0']['streamer_specific_config']
+        self.assertFalse(config['record_danmu'])
+        self.assertEqual(config['stream_selection_config']['preferred_qualities'][0], '蓝光')
         self.remote['0']['url'] = 'https://www.huya.com/demo'
         with self.assertRaises(HTTPException):
             douyin.control('demo', 'start')
+
+    def test_quality_sync_recovers_and_respects_an_intervening_override(self):
+        engine.add('bilibili', 123)
+        engine.add('bilibili', 456)
+        with patch.object(engine, 'request', side_effect=HTTPException(503)):
+            recorder.save(recorder.Preferences(quality='source'))
+        self.assertTrue(all(r['quality_pending'] for r in engine.bindings()))
+        recorder.edit(456, recorder.EditRoom(quality='480p'))
+        engine.reconcile()
+        self.assertEqual([r['streamer_specific_config']['platform_extras']['quality']
+                          for r in self.remote.values()], [10000, 150])
+        self.assertFalse(any(r['quality_pending'] for r in engine.bindings()))
+
+    def test_optional_processing_and_retention(self):
+        recorder.save(recorder.Preferences(keep_original=True, cut_silence=False, transcribe=False))
+        saved = common.settings()
+        self.assertFalse(saved['ai'] or saved['transcribe'] or saved['cut_silence'])
+        with self.assertRaises(HTTPException):
+            recorder.save(recorder.Preferences(ai=True))
+        with common.db() as c:
+            c.execute("UPDATE settings SET value='1' WHERE key='cleanup_since'")
+        before = common.now()
+        saved = recorder.save(recorder.Preferences(keep_original=False, transcribe=True))
+        self.assertFalse(saved['ai'])
+        with common.db() as c:
+            self.assertFalse(common.may_remove_originals(c, before))
 
     def test_stop_and_manual_override_only_last_one_broadcast(self):
         engine.add('douyin', 'demo')

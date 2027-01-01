@@ -12,9 +12,19 @@ import httpx
 from . import common
 
 HOSTS = {'bilibili': 'https://live.bilibili.com/', 'douyin': 'https://live.douyin.com/'}
-QUALITY = {'80': ['流畅', '标清', 'SD2'], '150': ['高清', 'SD1'], '250': ['超清', 'HD1'],
-           '400': ['蓝光', 'FULL_HD1'], '10000': ['原画', 'ORIGIN']}
-_lock = Lock()
+# The recorder selects a platform stream. Its label cannot guarantee the
+# actual resolution, so the processor independently enforces the output cap.
+BILI_QN = {tier: int(qn) for qn, tier in common.OLD_QUALITY.items()}
+DOUYIN_LEVELS = {'360p': ['流畅', '标清', 'SD2'], '480p': ['高清', 'SD1'], '720p': ['超清', 'HD1'],
+                 '1080p': ['蓝光', 'FULL_HD1'], 'source': ['原画', 'ORIGIN']}
+config_lock = Lock()
+
+
+def quality_order(value):
+    """Try the requested tier, then the next larger, then smaller tiers."""
+    tiers = list(BILI_QN)
+    start = tiers.index(common.quality_name(value))
+    return tiers[start:] + tiers[:start][::-1]
 
 
 def enabled():
@@ -89,9 +99,10 @@ def probe(platform, rid):
 def config(platform, quality, danmaku):
     value = {'record_danmu': bool(danmaku)}
     if platform == 'bilibili':
-        value['platform_extras'] = {'quality': int(quality)}
+        value['platform_extras'] = {'quality': BILI_QN[quality]}
     else:
-        value['stream_selection_config'] = {'preferred_qualities': QUALITY[quality]}
+        value['stream_selection_config'] = {
+            'preferred_qualities': [name for q in quality_order(quality) for name in DOUYIN_LEVELS[q]]}
     return value
 
 
@@ -124,11 +135,12 @@ def _check(row, remote):
 
 def add(platform, rid, *, name=None, auto=True, quality=None, danmaku=None, staged=False):
     url = canonical(platform, rid)
-    with _lock:
+    with config_lock:
         if any(r['platform'] == platform and r['rid'] == str(rid) for r in bindings()):
             raise HTTPException(409, '已经在监控列表中')
         defaults = common.settings()
-        quality = quality or defaults['quality']
+        inherit = quality is None
+        quality = defaults['quality'] if inherit else common.quality_name(quality)
         danmaku = defaults['danmaku'] if danmaku is None else danmaku
         if not name:
             name = probe(platform, rid)['artist'] or str(rid)
@@ -144,9 +156,9 @@ def add(platform, rid, *, name=None, auto=True, quality=None, danmaku=None, stag
             remote = request('POST', '/streamers', body=payload)
         _check(dict(platform=platform, rid=rid), remote)
         with common.db() as c:
-            c.execute('''INSERT INTO rust_rooms(id,platform,rid,auto,quality,danmaku,mode)
-                         VALUES(?,?,?,?,?,?,?)''',
-                      (remote['id'], platform, str(rid), auto, quality, danmaku,
+            c.execute('''INSERT INTO rust_rooms(id,platform,rid,auto,quality,inherit_quality,danmaku,mode)
+                         VALUES(?,?,?,?,?,?,?,?)''',
+                      (remote['id'], platform, str(rid), auto, quality, inherit, danmaku,
                        'staged' if staged else 'normal'))
         if auto and not staged:
             request('PUT', '/streamers/' + remote['id'], body={'enabled': True})
@@ -154,11 +166,15 @@ def add(platform, rid, *, name=None, auto=True, quality=None, danmaku=None, stag
 
 
 def edit(platform, rid, changes):
-    with _lock:
+    with config_lock:
         row = binding(platform, rid)
         path = '/streamers/' + row['id']
         remote = get(path)
         _check(row, remote)
+        if 'quality' in changes:
+            inherit = changes['quality'] == 'default'
+            changes = changes | dict(inherit_quality=inherit,
+                quality=common.settings()['quality'] if inherit else common.quality_name(changes['quality']))
         values = row | changes
         patch = {}
         if 'auto' in changes:
@@ -166,14 +182,28 @@ def edit(platform, rid, changes):
             changes['mode'] = 'normal'
         if changes.keys() & {'quality', 'danmaku'}:
             patch['streamer_specific_config'] = config(platform, values['quality'], values['danmaku'])
+            changes['quality_pending'] = 0
         if patch:
             request('PUT', path, body=patch)
             _update(row, **changes)
     return {'ok': True}
 
 
+def sync_quality(row):
+    """Retry interrupted global updates without overwriting a newer room edit."""
+    with config_lock:
+        current = binding(row['platform'], row['rid'])
+        if current['id'] != row['id'] or not current['quality_pending']:
+            return
+        path = '/streamers/' + current['id']
+        _check(current, get(path))
+        request('PUT', path, body={'streamer_specific_config': config(
+            current['platform'], current['quality'], current['danmaku'])})
+        _update(current, quality_pending=0)
+
+
 def control(platform, rid, command):
-    with _lock:
+    with config_lock:
         row = binding(platform, rid)
         path = '/streamers/' + row['id']
         _check(row, get(path))
@@ -188,7 +218,7 @@ def control(platform, rid, command):
 
 
 def remove(platform, rid):
-    with _lock:
+    with config_lock:
         row = binding(platform, rid)
         path = '/streamers/' + row['id']
         remote = get(path)
@@ -239,10 +269,12 @@ def rooms():
         result.append(dict(platform=platform, room_id=int(rid) if platform == 'bilibili' else rid,
                            name=remote['name'], title=(session or {}).get('title') or last.get('title') or row['title'],
                            auto=bool(row['auto']), quality=row['quality'], recording=recording,
+                           inherit_quality=bool(row['inherit_quality']),
                            live=remote['group'] == 'live' if remote['enabled'] else bool(row['live']),
                            danmaku=bool(row['danmaku']), connected=False if remote.get('danmu_down_since') else None,
                            checked=last.get('checked_at') or row['checked'], avatar='', bytes=size,
-                           recording_seconds=seconds, error=_error(remote) or row['error']))
+                           recording_seconds=seconds, error=_error(remote) or
+                           ('录制画质等待同步，将自动重试' if row['quality_pending'] else row['error'])))
     return result
 
 
@@ -252,6 +284,8 @@ def reconcile():
         if row['mode'] == 'staged':
             continue
         try:
+            if row['quality_pending']:
+                sync_quality(row)
             remote = get('/streamers/' + row['id'])
             _check(row, remote)
             if row['mode'] == 'normal' and row['auto']:

@@ -1,4 +1,5 @@
 """Two-platform recording API with a legacy GraphQL rollback path."""
+from contextlib import nullcontext
 from datetime import datetime
 import re
 import shutil
@@ -12,12 +13,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from processor.tools import executable
-from .common import ARCHIVE, BIN, MODELS, TZ, db, encode, settings
+from .common import ARCHIVE, BIN, MODELS, TZ, db, encode, quality_name, settings
 from .room_input import resolve
 from . import douyin, rust_engine
 
 api = APIRouter(prefix="/api")
 _add_lock = Lock()
+_save_lock = Lock()
 URL = 'http://127.0.0.1:2356/graphql'
 Quality = douyin.Quality
 
@@ -29,6 +31,9 @@ class Defaults(Body):
     danmaku: bool | None = None
 
 class Preferences(Defaults):
+    keep_original: bool | None = None
+    cut_silence: bool | None = None
+    transcribe: bool | None = None
     silence_db: float | None = Field(None,ge=-80,le=-10)
     silence_seconds: float | None = Field(None,ge=1,le=120)
     padding: float | None = Field(None,ge=0,le=10)
@@ -37,6 +42,7 @@ class Preferences(Defaults):
     paused: bool | None = None
 
 class EditRoom(Defaults):
+    quality: douyin.RoomQuality | None = None
     auto: bool | None = None
 
 class AddRoom(Body):
@@ -59,15 +65,16 @@ def option(v):
     return {'hasValue':True, 'value':v}
 
 def quality(q):
-    order = dict.fromkeys([q,'150','250','400','80','10000'])
-    return ','.join(codec+n for n in order for codec in ('avc','hevc'))
+    return ','.join(codec+str(rust_engine.BILI_QN[tier])
+                    for tier in rust_engine.quality_order(q) for codec in ('avc','hevc'))
 
 def options(data):
     result = {}
     if 'auto' in data:
         result['autoRecord'] = data['auto']
     if 'quality' in data:
-        result['optionalRecordingQuality'] = option(quality(data['quality']))
+        result['optionalRecordingQuality'] = ({'hasValue': False, 'value': ''}
+            if data['quality'] == 'default' else option(quality(data['quality'])))
     if 'danmaku' in data:
         result['optionalRecordDanmaku'] = option(data['danmaku'])
     return result
@@ -100,7 +107,8 @@ def bili_rooms():
         config = room['roomConfig']
         q, d = config['optionalRecordingQuality'], config['optionalRecordDanmaku']
         items.append(dict(platform='bilibili', checked=checked, room_id=config['roomId'], auto=config['autoRecord'],
-            quality=re.sub('[^0-9]','',q['value'].split(',')[0]) if q['hasValue'] else defaults['quality'],
+            quality=quality_name(re.sub('[^0-9]','',q['value'].split(',')[0])) if q['hasValue'] else defaults['quality'],
+            inherit_quality=not q['hasValue'],
             danmaku=d['value'] if d['hasValue'] else defaults['danmaku'],
             name=room['name'] or str(config['roomId']),title=room['title'] or '',
             live=room['streaming'],recording=room['recording'],avatar='',
@@ -176,10 +184,34 @@ def preferences():
 @api.patch('/settings')
 def save(data:Preferences):
     changes = data.model_dump(exclude_none=True)
-    if not rust_engine.enabled() and {'quality','danmaku'} & changes.keys():
-        configure(settings()|changes)
-    with db() as c:
+    rust = rust_engine.enabled()
+    # Keep new room bindings and inherited targets in sync. The stored quality
+    # caps the video even when the recorder is temporarily unreachable.
+    lock = rust_engine.config_lock if 'quality' in changes else nullcontext()
+    with _save_lock, lock, db() as c:
+        previous = settings()
+        if changes.get('transcribe') is False:
+            changes['ai'] = False
+        if changes.get('ai') and not changes.get('transcribe', previous['transcribe']):
+            raise HTTPException(409, '请先开启自动生成字幕和文稿')
+        if not rust and {'quality','danmaku'} & changes.keys():
+            configure(previous|changes)
+        if previous['keep_original'] and changes.get('keep_original') is False:
+            c.execute("INSERT OR REPLACE INTO settings VALUES('cleanup_since',?)", (encode(time.time()),))
+        if 'quality' in changes:
+            c.execute("UPDATE douyin_rooms SET quality=? WHERE inherit_quality=1", (changes['quality'],))
+            c.execute("""UPDATE rust_rooms SET quality=?,quality_pending=1
+                         WHERE inherit_quality=1 AND removed=0 AND quality<>?""",
+                      (changes['quality'], changes['quality']))
         c.executemany('INSERT OR REPLACE INTO settings VALUES(?,?)',[(k,encode(v)) for k,v in changes.items()])
+    if rust and 'quality' in changes:
+        for row in rust_engine.bindings():
+            if row['quality_pending'] and row['mode'] != 'staged':
+                try:
+                    rust_engine.sync_quality(row)
+                except HTTPException:
+                    # The background reconciler retries pending changes.
+                    break
     return preferences()
 
 def cpu():

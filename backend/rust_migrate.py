@@ -52,11 +52,12 @@ def stage():
             if remote['enabled']:
                 raise SystemExit('已绑定房间仍在监控，暂停重复迁移')
             danmaku = previous['danmaku'] if platform == 'douyin' else r['danmaku']
-            engine.edit(platform, rid, dict(quality=r['quality'], danmaku=bool(danmaku)))
+            engine.edit(platform, rid, dict(quality='default' if r['inherit_quality'] else r['quality'],
+                                            danmaku=bool(danmaku)))
             engine._update(previous, mode='staged', auto=r['auto'], offline=0, error='')
         else:
             engine.add(platform, rid, name=r['name'] or data.get('artist') or rid,
-                       quality=r['quality'], auto=r['auto'], staged=True,
+                       quality=None if r['inherit_quality'] else r['quality'], auto=r['auto'], staged=True,
                        danmaku=r['danmaku'] if platform == 'bilibili' else common.settings()['danmaku'])
     upstream = {r['id']: r for r in engine.items('/streamers')}
     expected = engine.bindings()
