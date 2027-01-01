@@ -40,14 +40,29 @@ def _frames(timeline: Timeline, offset: int, length: int):
             yield frame, frame + count - 1
 
 
-def _encode(tools, source, index, ranges):
+def _size(video, quality):
+    width, height = video["width"], video["height"]
+    # Match FFmpeg's automatic display rotation before applying the short-edge cap.
+    if any(side.get("rotation", 0) % 180 == 90 for side in video.get("side_data_list", [])):
+        width, height = height, width
+    short = min(width, height)
+    if short < 2:
+        raise ValueError("视频分辨率无效")
+    limit = {"360p": 360, "480p": 480, "720p": 720, "1080p": 1080, "source": short}[quality]
+    ratio = min(1, limit / short)
+    # H.264 4:2:0 needs even dimensions.
+    return tuple(min(n // 2, round(n * ratio / 2)) * 2 for n in (width, height))
+
+
+def _encode(tools, source, index, ranges, size):
     # Avoid decoding all clips concurrently. Lossless intermediate audio lets the
     # final concat create just one AAC track with a single encoder delay.
     select = "+".join(f"between(n,{a},{b})" for a, b in ranges)
+    width, height = size
     vf = ("fps=25:start_time=0,tpad=stop_mode=clone:stop_duration=0.12,"
           f"select='{select}',setpts=N/(25*TB),"
-          "scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-          "pad=640:360:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
+          f"scale='min(iw,{width})':'min(ih,{height})':force_original_aspect_ratio=decrease:force_divisible_by=2,"
+          f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
     af = ("aresample=48000:async=1:first_pts=0,apad=pad_dur=0.12,asetnsamples=n=1920,"
           f"aselect='{select}',asetpts=N/SR/TB")
     name = f"clip{index}.mkv"
@@ -62,9 +77,9 @@ def _encode(tools, source, index, ranges):
     return name
 
 
-def _verify(tools, video, expected):
+def _verify(tools, video, expected, size):
     duration, v, a = tools.probe(video)
-    if (v["codec_name"] != "h264" or v["height"] != 360 or a["codec_name"] != "aac"
+    if (v["codec_name"] != "h264" or (v["width"], v["height"]) != size or a["codec_name"] != "aac"
             or duration <= 0 or abs(duration - expected) > 200
             or any(abs(float(s["duration"]) * 1000 - expected) > 200 for s in (v, a))):
         raise RuntimeError("成品编码、分辨率或音视频时长校验失败")
@@ -96,15 +111,20 @@ def render(tools: Tools, sources: list[Path], target: Path, settings: dict,
     padding = float(settings.get("padding", 1))
     if not -120 <= db <= 0 or not minimum > 0 or not padding >= 0:
         raise ValueError("无效的静音检测参数")
-    durations, silences = [], []
+    cut = settings.get("cut_silence", True)
+    durations, silences, sizes = [], [], []
     offset = 0
     for idx, source in enumerate(sources):
-        tools.update("检测静音", 1 + 13 * idx / len(sources))
-        length, _, _ = tools.probe(source)
+        tools.update("检测静音" if cut else "读取视频信息", 1 + 13 * idx / len(sources))
+        length, video, _ = tools.probe(source)
+        sizes.append(_size(video, settings.get("quality", "360p")))
         durations.append(length)
-        silences.extend((a + offset, b + offset)
-                        for a, b in _silences(tools, source, length, db, minimum))
+        if cut:
+            silences.extend((a + offset, b + offset)
+                            for a, b in _silences(tools, source, length, db, minimum))
         offset += length
+    # Concatenation requires a common canvas. Pad smaller segments without upscaling.
+    size = max(sizes, key=math.prod)
     timeline = Timeline(durations, silences, round(minimum * 1000), round(padding * 1000))
     tools.update("校正弹幕", 15)
     messages = process_danmaku(sources, target, timeline, xml_sources=xml_sources)
@@ -114,7 +134,7 @@ def render(tools: Tools, sources: list[Path], target: Path, settings: dict,
         tools.update(f"转码第 {idx+1}/{len(sources)} 段", 16 + 26 * idx / len(sources))
         ranges = list(_frames(timeline, offset, length))
         if ranges:
-            clips.append(_encode(tools, source, idx, ranges))
+            clips.append(_encode(tools, source, idx, ranges, size))
         offset += length
     tools.update("合并视频", 43)
     playlist = tools.scratch / "clips.txt"
@@ -123,8 +143,8 @@ def render(tools: Tools, sources: list[Path], target: Path, settings: dict,
     tools.ffmpeg("-f", "concat", "-safe", 1, "-i", playlist, "-c:v", "copy",
                  "-c:a", "aac", "-b:a", "96k", "-threads:a", 1, "-movflags", "+faststart", video)
     tools.update("校验视频", 48)
-    duration = _verify(tools, video, timeline.duration)
+    duration = _verify(tools, video, timeline.duration, size)
     tools.update("生成封面和缩略图", 52)
     thumbnails = _images(tools, target, duration)
-    return dict(duration=duration, danmaku=messages, thumbnails=thumbnails,
+    return dict(duration=duration, width=size[0], height=size[1], danmaku=messages, thumbnails=thumbnails,
                 segments=[], summary="", tags=[], chapters=[], points=[], questions=[], notes_md="")

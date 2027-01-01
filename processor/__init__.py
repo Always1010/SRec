@@ -46,16 +46,22 @@ def process(sources: list[Path], output: Path, settings: dict,
                 raise ValueError("原片和成品工作目录需要分开")
             info = (render(tools, paths, target, settings) if xml_sources is None else
                     render(tools, paths, target, settings, xml_sources=xml_sources))
+            info.update(transcribed=False, summarized=False)
             _publish(target, output, info)
             tools.update("视频已就绪", 55)
         else:
             info = json.loads((output / "info.json").read_text(encoding="utf-8"))
-        if mode != "summary":
+            info.setdefault("transcribed", bool(info.get("segments")))
+            info.setdefault("summarized", bool(info.get("summary")))
+        auto_transcribe = mode == "all" and settings.get("transcribe", True)
+        if mode == "subtitle" or auto_transcribe:
             info["segments"] = transcribe(tools, output / "视频.mp4", info["duration"], target)
+            info["transcribed"] = True
             _publish(target, output, info)
             tools.update("字幕已就绪", 80)
-        if mode == "summary" or settings.get("ai", True):
+        if mode == "summary" or (auto_transcribe and settings.get("ai", True)):
             info.update(summarize(tools, info["segments"], target, info.get("danmaku", [])))
+            info["summarized"] = True
             _publish(target, output, info)
         tools.update("处理完成", 100)
         return info

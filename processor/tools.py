@@ -65,7 +65,8 @@ class Tools:
 
     def probe(self, path):
         data = self.run("ffprobe", "-v", "error", "-protocol_whitelist", "file",
-                        "-show_entries", "format=duration:stream=codec_type,codec_name,height,duration",
+                        "-show_entries", "format=duration:stream=codec_type,codec_name,width,height,duration"
+                        ":stream_side_data=rotation",
                         "-of", "json", path, timeout=120)
         meta = json.loads(data)
         streams = meta["streams"]
