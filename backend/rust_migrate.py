@@ -45,7 +45,16 @@ def stage():
         data = engine.probe(platform, rid)
         if data['is_live']:
             raise SystemExit('新引擎检测到正在开播，请稍后切换')
-        if (platform, rid) not in known:
+        previous = known.get((platform, rid))
+        if previous:
+            remote = engine.get('/streamers/' + previous['id'])
+            engine._check(previous, remote)
+            if remote['enabled']:
+                raise SystemExit('已绑定房间仍在监控，暂停重复迁移')
+            danmaku = previous['danmaku'] if platform == 'douyin' else r['danmaku']
+            engine.edit(platform, rid, dict(quality=r['quality'], danmaku=bool(danmaku)))
+            engine._update(previous, mode='staged', auto=r['auto'], offline=0, error='')
+        else:
             engine.add(platform, rid, name=r['name'] or data.get('artist') or rid,
                        quality=r['quality'], auto=r['auto'], staged=True,
                        danmaku=r['danmaku'] if platform == 'bilibili' else common.settings()['danmaku'])
@@ -66,6 +75,16 @@ def check_rollback():
             raise SystemExit('请等待处理队列结束后再回退')
 
 
+def deactivate():
+    # A later migration must never start two collectors for the same room.
+    check_rollback()
+    for row in engine.bindings():
+        path = '/streamers/' + row['id']
+        engine._check(row, engine.get(path))
+        engine.request('PUT', path, body={'enabled': False})
+        engine._update(row, mode='staged')
+
+
 def activate():
     for row in engine.bindings():
         if row['mode'] != 'staged':
@@ -79,7 +98,7 @@ def activate():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['idle', 'backup', 'stage', 'activate', 'check-rollback'])
+    parser.add_argument('action', choices=['idle', 'backup', 'stage', 'activate', 'deactivate', 'check-rollback'])
     parser.add_argument('folder', type=Path, nargs='?')
     args = parser.parse_args()
     if args.action == 'backup':
@@ -87,4 +106,4 @@ if __name__ == '__main__':
             parser.error('请指定备份目录')
         backup(args.folder)
     else:
-        {'stage': stage, 'idle': idle, 'activate': activate, 'check-rollback': check_rollback}[args.action]()
+        {'stage': stage, 'idle': idle, 'activate': activate, 'deactivate': deactivate, 'check-rollback': check_rollback}[args.action]()

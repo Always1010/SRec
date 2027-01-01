@@ -45,6 +45,11 @@ restore_units() {
     echo '缺少旧版服务备份'; return 1;
   }
   sudo systemctl stop "$web" bili-worker.service
+  if ! "$py" -m backend.rust_migrate deactivate; then
+    echo '无法确认新引擎是否空闲，保留其运行状态，请检查后再回退'
+    sudo systemctl start "$web" bili-worker.service
+    return 1
+  fi
   sudo systemctl disable --now rust-srec.service
   for name in "$web" bili-worker.service bili-recorder.service; do
     sudo install -m 0644 "$dir/$name" "/etc/systemd/system/$name"
