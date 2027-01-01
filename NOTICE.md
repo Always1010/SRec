@@ -4,6 +4,10 @@ Copyright © 2026 LiveStudy contributors
 
 SRec 自有代码按 GNU General Public License 第 3 版（SPDX `GPL-3.0-only`）发布。你可以依照 [LICENSE](LICENSE) 使用、研究、修改和再分发本软件。在适用法律允许的范围内，本软件不提供任何担保，包括适销性或特定用途适用性担保。
 
+## 许可沿革
+
+2026-12-26，项目[声明采用 GPLv3](https://github.com/Always1010/SRec/commit/bc33694ec5fd5d93f7c936c0d0d0d4cc4a1379fb)，同日[集成并修改了同样采用 GPLv3 的录播姬源码](https://github.com/Always1010/SRec/commit/4f99ae326b7f8ee5a1550cb5539b84534d07bd5a)。2027-01-01，项目切换到 rust-srec 并[移除内嵌的录播姬源码](https://github.com/Always1010/SRec/commit/885abb02b31f232131386c434820cf0fa77583e1)。SRec 自有代码沿用原许可。rust-srec 的 MIT 许可未要求 SRec 采用 GPLv3。
+
 ## rust-srec
 
 Copyright (c) 2025 the rust-srec project authors
@@ -12,7 +16,9 @@ Copyright (c) 2025 the rust-srec project authors
 - 监控页的状态概览、筛选、录制数据与异常提示参考了上游控制台的交互，以 Vue 3 独立实现。未打包上游 React 前端。SRec 独立维护，未经上游官方发布或背书。
 - 如随安装包分发上游程序，应附带上述版权、许可及第三方声明，并核对该发行版的依赖许可。
 
-## BililiveRecorder（录播姬）
+## 旧版录制引擎 BililiveRecorder（录播姬）
+
+新部署无需安装录播姬。SRec 保留了与旧录制服务通信的接口，供已迁移的用户回退时使用。以下声明适用于曾经内嵌录播姬的历史版本。
 
 Copyright © 2018-2026 Genteure。原项目及贡献者保留其权利。
 
@@ -22,7 +28,7 @@ Copyright © 2018-2026 Genteure。原项目及贡献者保留其权利。
 
 ## 其他组件
 
-网页使用 [Vue](licenses/Vue.txt) 和 [Lucide](licenses/Lucide.txt)，保留其 MIT、ISC 及 Feather 相关声明。Python、NuGet 和 npm 依赖各自的许可证继续适用。外部 FFmpeg、whisper.cpp、llama.cpp、模型权重和录制的内容各有独立权利与许可，本项目的 GPL 声明不授予这些内容的再分发权。
+网页使用 [Vue](licenses/Vue.txt) 和 [Lucide](licenses/Lucide.txt)，保留其 MIT、ISC 及 Feather 相关声明。Python、npm 和历史版本的 NuGet 依赖各自的许可证继续适用。外部 FFmpeg、whisper.cpp、llama.cpp、模型权重和录制的内容各有独立权利与许可，本项目的 GPL 声明不授予这些内容的再分发权。
 
 ## 发布和再分发
 

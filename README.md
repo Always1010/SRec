@@ -14,6 +14,20 @@ SRec 支持自动录制 B 站和抖音直播，可按需在本地生成字幕、
 
 以上要求仅适用于运行 SRec 的设备。你可以用同一局域网内的手机、平板或电脑通过浏览器管理录制和观看回放。
 
+## 本地模型与配置建议
+
+生成字幕和 AI 总结时，SRec 在部署设备上依次运行两个模型，默认各用 2 个 CPU 线程，无需独立显卡或云端 API 密钥。只录制和生成回放时不会运行模型。
+
+| 本地模型 | 用途 | 参数量 | 权重文件大小 | 实测峰值内存 |
+| --- | --- | ---: | ---: | ---: |
+| [Whisper Base 多语言版](https://github.com/openai/whisper#available-models-and-languages) | 识别中文语音，生成字幕和文稿 | 约 7400 万 | 141 MiB | 约 243 MiB |
+| [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF)（Q4_K_M 量化） | 根据文稿整理摘要、章节、要点和问答 | 约 15.4 亿 | 1.04 GiB | 约 1.26 GiB |
+
+峰值内存仅统计单个推理进程，在 Ubuntu 24.04 ARM64 上用约 17 秒的合成语音和一段短文稿分别测得。长录播会分段处理，实际占用随输入和平台变化。
+
+- **整机配置**　单路录制并自动生成字幕和总结，建议从 4 核 CPU、8 GB 内存起步，为系统和视频转码留出余量。多路同时录制或经常处理高画质视频时，建议增加 CPU 核心和内存。
+- **磁盘空间**　一键部署会下载并校验两个模型，权重合计约 1.18 GiB，保存在工作区的 `models/` 目录。关闭自动生成后，模型文件仍会保留。原片和回放另占空间，归档盘可用空间须超过 50 GiB，处理队列才会运行。
+
 ## 设置自动录制
 
 按[部署指南](deploy/README.md)启动 SRec 后，在浏览器中打开管理后台。
@@ -59,6 +73,6 @@ SRec 支持自动录制 B 站和抖音直播，可按需在本地生成字幕、
 
 ## 开源致谢
 
-感谢 [rust-srec](https://github.com/hua0512/rust-srec) 为 SRec 提供直播监控、录制和弹幕采集功能。
+感谢 [rust-srec](https://github.com/hua0512/rust-srec) 提供直播监控、录制和弹幕采集功能。SRec 使用 [FFmpeg](https://ffmpeg.org/) 处理音视频，通过 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) 和 [llama.cpp](https://github.com/ggml-org/llama.cpp) 在本地运行上述模型。
 
 [部署指南](deploy/README.md) · [GPL-3.0-only](LICENSE) · [版权与第三方声明](NOTICE.md)
