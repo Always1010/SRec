@@ -1,4 +1,4 @@
-# LiveStudy v1
+# SRec API v1
 Same origin JSON, snake_case. Successful GET collection responses are direct arrays. Mutations return JSON, errors {detail:string}. Time seconds (float), dates ISO +08:00. id is string, room_id number. All fields present unless ?.
 - GET /api/videos (latest first), GET /api/videos/{id}. Video {id,title,owner,room_id,started_at,duration,progress,last_played:string|null,favorite:boolean,tags:string[],summary:string,cover:string,src:string,status:string}. status ready/processing/failed. cover/src are URLs. Detail adds fields below, timeline entries sorted.
 - PATCH /api/videos/{id} {progress?:number,favorite?:boolean} -> {ok:true}.

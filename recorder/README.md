@@ -1,4 +1,4 @@
-# LiveStudy 的 B 站录制服务
+# SRec 的 B 站录制服务
 
 基于 [BililiveRecorder v2.20.0](https://github.com/BililiveRecorder/BililiveRecorder/tree/a27640a33bcc35e09c76111c14e1d3627805e483)，Copyright © 2018-2026 Genteure 及上游贡献者。修改版采用 [GPL 第 3 版](../LICENSE)，无担保。另见 [版权与再分发说明](../NOTICE.md)。
 
