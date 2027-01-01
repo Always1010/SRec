@@ -23,6 +23,8 @@ TimeoutStopSec=45
 KillMode=mixed
 NoNewPrivileges=yes
 PrivateTmp=yes
+# CPU-only recorder. Do not probe graphics devices or require the render group.
+PrivateDevices=yes
 UMask=0077
 
 [Install]

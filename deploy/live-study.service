@@ -1,7 +1,7 @@
 [Unit]
 Description=LiveStudy LAN library and monitoring
-After=network.target bili-recorder.service
-Wants=bili-recorder.service
+After=network.target rust-srec.service
+Wants=rust-srec.service
 
 [Service]
 User=ubuntu
@@ -13,6 +13,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 UMask=0077
 EnvironmentFile=-@ROOT@/runtime/service.env
+Environment=SREC_ENGINE=rust-srec
 
 [Install]
 WantedBy=multi-user.target

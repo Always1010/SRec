@@ -1,13 +1,14 @@
 [Unit]
 Description=LiveStudy media and local learning worker
-After=bili-recorder.service live-study.service
-Wants=bili-recorder.service
+After=rust-srec.service live-study.service
+Wants=rust-srec.service
 
 [Service]
 User=ubuntu
 WorkingDirectory=@ROOT@/code
 ExecStart=@ROOT@/runtime/venv/bin/python -m backend.worker
 EnvironmentFile=-@ROOT@/runtime/service.env
+Environment=SREC_ENGINE=rust-srec
 Environment=OMP_NUM_THREADS=2
 Restart=always
 RestartSec=12

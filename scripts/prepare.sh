@@ -17,11 +17,7 @@ fetch runtime/downloads/llama.tgz https://github.com/ggml-org/llama.cpp/releases
 fetch models/ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
 fetch models/qwen.gguf https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf
 sha256sum --check code/deploy/artifacts.sha256
-if [[ ! -e vendor/recorder && ! -L vendor/recorder ]]; then
-  build=$(code/scripts/build-recorder.sh)
-  ln -sT "$(basename "$build")" vendor/recorder
-fi
-[[ -x vendor/recorder/BililiveRecorder.Cli ]] || { echo '请检查 vendor/recorder 的安装或链接'; exit 1; }
+code/scripts/prepare-rust.sh
 if [[ ! -x vendor/bin/ffmpeg || ! -x vendor/bin/ffprobe ]]; then
   tar -xJf runtime/downloads/ffmpeg.tar.xz --strip-components=2 -C vendor/bin --wildcards '*/bin/ffmpeg' '*/bin/ffprobe'
 fi

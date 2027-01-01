@@ -12,28 +12,90 @@ for file in /etc/systemd/system/*.service; do
     break
   fi
 done
-units=(bili-recorder.service "$web" bili-worker.service)
+py="$root/runtime/venv/bin/python"
+engine=rust-srec.service
+if [[ -f /etc/systemd/system/$web ]] && grep -Fq 'bili-recorder.service' "/etc/systemd/system/$web"; then
+  engine=bili-recorder.service
+fi
+units=("$engine" "$web" bili-worker.service)
+write_unit() {
+  local name=$1 template=$1
+  if [[ $name == "$web" ]]; then template=live-study.service; fi
+  sed "s|@ROOT@|$root|g; s|live-study.service|$web|g" "deploy/$template" | sudo tee "/etc/systemd/system/$name" >/dev/null
+}
+preflight() {
+  [[ $(id -un) == ubuntu && "$root" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo '需由 ubuntu 用户在无空格的标准目录运行'; exit 1; }
+  test -s "$root/releases/current/index.html"
+  test -x "$py"
+  mkdir -p /data/share/直播录播
+  if [[ -e /etc/systemd/system/rust-srec.service ]] && ! grep -Fqx "WorkingDirectory=$root/runtime/rust-srec" /etc/systemd/system/rust-srec.service; then
+    echo '已存在其他 rust-srec 服务，停止安装'; exit 1
+  fi
+  ./scripts/prepare-rust.sh
+}
+start_engine() {
+  write_unit rust-srec.service
+  sudo systemctl daemon-reload
+  sudo systemctl start rust-srec.service
+  "$py" -m backend.rust_setup
+}
+restore_units() {
+  local dir=$1
+  [[ $dir == "$root/runtime/migration."* && -f $dir/$web && -f $dir/bili-worker.service && -f $dir/bili-recorder.service ]] || {
+    echo '缺少旧版服务备份'; return 1;
+  }
+  sudo systemctl stop "$web" bili-worker.service
+  sudo systemctl disable --now rust-srec.service
+  for name in "$web" bili-worker.service bili-recorder.service; do
+    sudo install -m 0644 "$dir/$name" "/etc/systemd/system/$name"
+  done
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now bili-recorder.service "$web" bili-worker.service
+}
 case "${1:-status}" in
   install)
-    [[ $(id -un) == ubuntu && "$root" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo '需由 ubuntu 用户在无空格的标准目录运行'; exit 1; }
-    test -s "$root/releases/current/index.html"
-    test -x "$root/vendor/recorder/BililiveRecorder.Cli"
-    mkdir -p /data/share/直播录播
-    for name in "${units[@]}"; do
-      template=$name
-      if [[ $name == "$web" ]]; then template=live-study.service; fi
-      sed "s|@ROOT@|$root|g; s|live-study.service|$web|g" "deploy/$template" | sudo tee "/etc/systemd/system/$name" >/dev/null
-    done
+    [[ $engine == rust-srec.service ]] || { echo '检测到旧服务，请使用 migrate'; exit 1; }
+    preflight
+    start_engine
+    write_unit "$web"
+    write_unit bili-worker.service
     sudo systemctl daemon-reload
     sudo systemctl enable --now "${units[@]}"
-    for _ in {1..20}; do curl -fsS http://127.0.0.1:2356/api/room >/dev/null 2>&1 && break; sleep 1; done
-    if [[ ! -e "$root/runtime/initialized" ]]; then
-      "$root/runtime/venv/bin/python" -m backend.recorder
-      touch "$root/runtime/initialized"
+    ;;
+  migrate)
+    [[ $engine == bili-recorder.service ]] || { echo '仅支持从旧版服务迁移'; exit 1; }
+    preflight
+    "$py" -m backend.rust_migrate idle
+    backup=$(mktemp -d "$root/runtime/migration.XXXXXXXX")
+    echo "回退备份 $backup"
+    cp /etc/systemd/system/{"$web",bili-worker.service,bili-recorder.service} "$backup/"
+    readlink -f "$root/releases/current" > "$backup/previous-release"
+    "$py" -m backend.rust_migrate backup "$backup"
+    start_engine
+    "$py" -m backend.rust_migrate stage
+    "$py" -m backend.rust_migrate idle
+    # The old units still exist unchanged up to this point.
+    sudo systemctl stop "$web" bili-worker.service
+    if ! "$py" -m backend.rust_migrate idle; then
+      sudo systemctl start "$web" bili-worker.service
+      exit 1
     fi
+    trap 'echo "切换失败，尝试恢复旧服务"; restore_units "$backup"' ERR
+    sudo systemctl disable --now bili-recorder.service
+    write_unit "$web"
+    write_unit bili-worker.service
+    sudo systemctl daemon-reload
+    "$py" -m backend.rust_migrate activate
+    sudo systemctl enable --now rust-srec.service "$web" bili-worker.service
+    trap - ERR
+    ;;
+  rollback)
+    [[ $engine == rust-srec.service && -n ${2:-} ]] || { echo '请指定迁移备份目录'; exit 1; }
+    "$py" -m backend.rust_migrate check-rollback
+    restore_units "$(realpath "$2")"
     ;;
   restart-app) sudo systemctl restart "$web" bili-worker.service ;;
-  status) systemctl --no-pager --lines=2 status "${units[@]}" ;;
+  status) systemctl --no-pager --lines=0 status "${units[@]}" ;;
   start|stop|restart) sudo systemctl "$1" "${units[@]}" ;;
   uninstall)
     sudo systemctl disable --now "${units[@]}"
@@ -43,5 +105,5 @@ case "${1:-status}" in
     sudo systemctl daemon-reload
     echo '已移除服务注册。项目、运行数据及归档全部保留。'
     ;;
-  *) echo '用法：service.sh {install|status|start|stop|restart|restart-app|uninstall}'; exit 2 ;;
+  *) echo '用法：service.sh {install|migrate|rollback|status|start|stop|restart|restart-app|uninstall}'; exit 2 ;;
 esac
