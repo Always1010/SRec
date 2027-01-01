@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 from fastapi import HTTPException
 
-from .common import db, encode, now
+from .common import TZ, db, encode, now
 from .queue import job_key
 from . import rust_engine
 
@@ -130,8 +130,7 @@ def _timestamp(value):
 def _observe(session, platform, quiet):
     sid = session['id']
     key = job_key('rust-srec:' + sid)
-    started = session['start_time']
-    _timestamp(started)
+    started = datetime.fromtimestamp(_timestamp(session['start_time']), TZ).isoformat(timespec='seconds')
     ended = _timestamp(session['end_time'])
     streamer = session.get('streamer_id') or sid
     rid = int(hashlib.sha256(streamer.encode()).hexdigest()[:13], 16) or 1
@@ -200,10 +199,16 @@ def scan(quiet=100):
         try:
             _observe(session, platform, quiet)
         except (OSError, ValueError, KeyError, TypeError, HTTPException) as exc:
-            message = str(exc)[:300] or '等待 rust-srec 分段与弹幕补齐'
+            # Never expose filesystem paths or remote response bodies via the LAN API.
+            message = str(exc)[:300] if isinstance(exc, ValueError) else '录制分段或弹幕暂时无法读取'
             with db() as c:
                 c.execute('UPDATE rust_sessions SET error=?,stable_since=?,checked_at=? WHERE id=?',
                           (message, time.time(), now(), session['id']))
+                # Transient errors can recover without intervention. Persistent failures
+                # must appear in the jobs view rather than silently collecting forever.
+                c.execute('''UPDATE jobs SET status='review',stage='录制文件交接异常',error=?,updated_at=?
+                  WHERE id=(SELECT job_id FROM rust_sessions WHERE id=?) AND status='collecting'
+                  AND unixepoch(updated_at) <= unixepoch('now')-3600''', (message, now(), session['id']))
             log.warning('rust-srec 场次暂未接入 %s: %s', session['id'], message)
 
 

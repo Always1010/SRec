@@ -65,7 +65,9 @@ class RustIngestTest(TestCase):
         self.assertEqual([p.name for p in xmls], ['z-first.xml', 'a-second.xml'])
         with common.db() as c:
             c.execute("INSERT INTO jobs(id,status,engine,started_at,owner,title) VALUES('old','queued','legacy',?,'示例','旧场次')", (common.now(),))
-        self.assertEqual(worker.claim()['id'], key)
+        job = worker.claim()
+        self.assertEqual(job['id'], key)
+        self.assertEqual(job['started_at'], '2020-01-01T08:00:00+08:00')
         self.assertIsNone(worker.claim())
         self.enabled.return_value = False
         self.assertEqual(worker.claim()['id'], 'old')
@@ -103,6 +105,11 @@ class RustIngestTest(TestCase):
         self.segments[0]['segment_index'] = 3
         rust_ingest.scan(quiet=0)
         self.assertEqual(queue.jobs(), [])
+
+        with common.db() as c:
+            c.execute("UPDATE jobs SET updated_at='2020-01-01T08:00:00+08:00'")
+        rust_ingest.scan(quiet=0)
+        self.assertEqual(queue.jobs()[0]['status'], 'review')
 
     def test_full_segment_pagination(self):
         rows = [dict(self.segments[0], id='page-' + str(i)) for i in range(201)]
