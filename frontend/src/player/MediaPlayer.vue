@@ -13,7 +13,10 @@ const props = defineProps<{ detail: VideoDetail, initial: number, defaultSpeed: 
 const emit = defineEmits<{ time: [seconds: number], save: [seconds: number], back: [] }>()
 const container = ref<HTMLElement>()
 const media = ref<HTMLVideoElement>()
-const speed = ref(props.defaultSpeed || 1)
+const speeds = [.25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
+const speed = ref(clamp(props.defaultSpeed || 1, speeds[0], speeds[speeds.length - 1]))
+const actualSpeed = ref(speed.value)
+let holding = false
 const prefs = reactive({
   show: true, font: 19, opacity: 90, area: 50, seconds: 7, offset: 0, plain: true, block: '',
   subtitles: true, size: 100, captionOffset: 0, holdRate: 2, background: 50, lift: 7, volume: 1,
@@ -52,7 +55,6 @@ function replayCue() {
   panel.value = ''
 }
 const chapter = computed(() => props.detail.chapters[indexAt(props.detail.chapters, current.value)])
-const speeds = [.5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 let hideTimer = 0, hintTimer = 0, frame = 0
 let resume = props.initial, lastEmission = 0
 
@@ -73,7 +75,7 @@ function open(tab: typeof panel.value) {
 function metadata() {
   const el = media.value!
   if (Number.isFinite(el.duration)) duration.value = el.duration
-  el.playbackRate = speed.value
+  applySpeed()
   el.volume = clamp(prefs.volume, 0, 1)
   if (resume > 0) {
     seek(resume)
@@ -133,10 +135,29 @@ function retry() {
   resume = current.value || resume
   media.value?.load()
 }
+function applySpeed() {
+  const el = media.value!
+  // Reloads use the selected speed. A long press only overrides the current rate.
+  const rate = holding ? Math.max(speed.value, prefs.holdRate) : speed.value
+  try {
+    if (el.playbackRate !== rate) el.playbackRate = rate
+    if (el.playbackRate === rate && el.defaultPlaybackRate !== speed.value) el.defaultPlaybackRate = speed.value
+  } catch { /* Some browsers reject unsupported rates. Read back the effective rate below. */ }
+  actualSpeed.value = el.playbackRate
+  if (actualSpeed.value !== rate) {
+    notify('无法切换至 ' + rate + '×，当前为 ' + actualSpeed.value + '×')
+    return false
+  }
+  return true
+}
+function holdSpeed(active: boolean) {
+  holding = active
+  if (applySpeed()) notify(active ? '快进中  ·  ' + actualSpeed.value + '×' : '', 0)
+}
 function changeSpeed(rate: number) {
-  speed.value = rate
-  media.value!.playbackRate = rate
-  notify(rate + '×')
+  speed.value = clamp(rate, speeds[0], speeds[speeds.length - 1])
+  if (applySpeed()) notify(actualSpeed.value + '×')
+  else speed.value = actualSpeed.value
   panel.value = ''
   show()
 }
@@ -196,7 +217,7 @@ function back() {
 }
 
 const { down, move, up, brightness, scrub } = gestures({
-  media, duration, speed, holdRate: () => prefs.holdRate, locked, notify, seek, toggle, volume,
+  media, duration, holdSpeed, locked, notify, seek, toggle, volume,
   controls() { if (visible.value) visible.value = false; else show() },
   dismiss() { if (!panel.value) return false; panel.value = ''; show(); return true },
 })
@@ -237,13 +258,14 @@ function key(e: KeyboardEvent) {
     case 'f': void screenMode(); break
     case 'd': prefs.show = !prefs.show; break
     case 'c': prefs.subtitles = !prefs.subtitles; break
-    case '[': case ']': changeSpeed(clamp(speed.value + (e.key === '[' ? -.25 : .25), .5, 3)); break
+    case '[': case ']': changeSpeed(speed.value + (e.key === '[' ? -.25 : .25)); break
     default: return
   }
   e.preventDefault()
   show()
 }
 onMounted(() => {
+  applySpeed()
   window.addEventListener('keydown', key)
   document.addEventListener('fullscreenchange', fullscreenChange)
 })
@@ -263,7 +285,8 @@ defineExpose({ seek, notify })
     <video ref="media" playsinline preload="metadata" :style="{ filter: 'brightness(' + brightness + ')' }"
       :src="detail.src" :poster="detail.cover || undefined" @loadedmetadata="metadata" @play="play"
       @pause="pause" @timeupdate="sync" @seeked="sync(); progress()" @progress="progress"
-      @waiting="waiting = true" @playing="waiting = false" @canplay="waiting = false"
+      @waiting="waiting = true" @playing="waiting = false; applySpeed()" @canplay="waiting = false"
+      @ratechange="actualSpeed = media!.playbackRate"
       @error="failed = true; waiting = false" @volumechange="muted = !!media?.muted" />
     <Comments v-if="media && prefs.show && detail.danmaku.length" :video="media"
       :items="detail.danmaku" :font="prefs.font" :area="prefs.area" :seconds="prefs.seconds"
@@ -312,7 +335,7 @@ defineExpose({ seek, notify })
           <input class="wide volume" type="range" min="0" max="1" step=".01" aria-label="音量" :value="muted ? 0 : prefs.volume" @input="volume(($event.target as HTMLInputElement).valueAsNumber)" />
           <span class="clock">{{ clock(position) }} <span>/ {{ clock(duration) }}</span></span>
           <span class="name">{{ chapter?.title }}</span>
-          <Action label="播放速度" class="rate" @click="open('倍速')">{{ speed }}×</Action>
+          <Action label="播放速度" class="rate" @click="open('倍速')">{{ actualSpeed }}×</Action>
           <Action :label="prefs.show ? '关闭弹幕 (D)' : '开启弹幕 (D)'" :class="{on: prefs.show}" @click="prefs.show = !prefs.show"><b class="dan">弹</b></Action>
           <Action class="desk" :label="prefs.subtitles ? '关闭字幕 (C)' : '开启字幕 (C)'" :class="{on: prefs.subtitles}" @click="prefs.subtitles = !prefs.subtitles"><Captions /></Action>
           <Action label="播放设置" @click="open('播放')"><Settings2 /></Action>
@@ -331,7 +354,7 @@ defineExpose({ seek, notify })
         <Action label="关闭设置" @click="open('')"><X /></Action>
       </div>
       <div v-if="panel === '倍速'" class="speeds">
-        <button v-for="n in speeds" :key="n" :class="{on: speed === n}" @click="changeSpeed(n)">{{ n }}×</button>
+        <button v-for="n in speeds" :key="n" :class="{on: actualSpeed === n}" :aria-pressed="actualSpeed === n" @click="changeSpeed(n)">{{ n }}×</button>
       </div>
       <template v-else-if="panel === '播放'">
         <button class="setting" @click="mark"><Repeat />{{ start === undefined ? '设置循环起点 A' : end === undefined ? '设置循环终点 B' : '取消循环' }}<small v-if="start !== undefined">{{ clock(start) }} – {{ end !== undefined ? clock(end) : '…' }}</small></button>

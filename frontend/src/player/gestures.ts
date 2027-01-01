@@ -5,8 +5,7 @@ interface Inputs {
   media: Ref<HTMLVideoElement | undefined>
   duration: Ref<number>
   locked: Ref<boolean>
-  speed: Ref<number>
-  holdRate: () => number
+  holdSpeed: (active: boolean) => void
   notify: (message: string, ms?: number) => void
   volume: (n: number) => void
   seek: (t: number) => void
@@ -34,9 +33,8 @@ export function gestures(input: Inputs) {
     }
     if (!input.locked.value) hold = window.setTimeout(() => {
       mode = 'hold'
-      video.playbackRate = Math.max(input.speed.value, input.holdRate())
+      input.holdSpeed(true)
       if (video.paused) void video.play().catch(() => input.notify('请点按播放'))
-      input.notify('快进中  ·  ' + video.playbackRate + '×', 0)
     }, 450)
   }
 
@@ -65,9 +63,8 @@ export function gestures(input: Inputs) {
     const video = input.media.value
     const commit = e.type === 'pointerup'
     if (mode === 'hold' && video) {
-      video.playbackRate = input.speed.value
+      input.holdSpeed(false)
       if (origin.paused) video.pause()
-      input.notify('')
     } else if (mode === 'seek') {
       if (commit && scrub.value !== undefined) input.seek(scrub.value)
       scrub.value = undefined

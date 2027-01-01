@@ -80,7 +80,7 @@ video { display: block; object-fit: contain }
 .settings p { color: #bec5d1; margin: 8px 0; line-height: 1.7; font-size: 12px }
 .settings input[type=text] { margin-top: 7px; padding: 7px; width: 100%; border-radius: 8px; border: 1px solid #ffffff20; background: #ffffff0d }
 .settings input[type=range] { width: 49% }
-.speeds { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px }
+.speeds { display: grid; grid-template-columns: repeat(4,1fr); gap: 6px }
 .speeds button { background: #ffffff0e; border-radius: 6px; padding: 6px }
 @container (max-width: 740px) { .wide { display: none } }
 @container (max-width: 515px) {
