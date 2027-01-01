@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from .common import ARCHIVE, BIN, MODELS, REC, RUNTIME, db, encode, init, now, settings
+from .common import ARCHIVE, BIN, MODELS, REC, RUNTIME, db, encode, init, may_remove_originals, now, settings
 from .library import inside, publish, read_info
 from .queue import scan
 from fastapi import HTTPException
@@ -119,15 +119,9 @@ def execute(job):
     else:
         sources=[inside(REC,r['path']) for r in clips]
         xml_sources=[p.with_suffix('.xml') if p.with_suffix('.xml').is_file() else None for p in sources]
-    source_hashes={str(p):digest(p) for p in [*sources,*[p for p in xml_sources if p]]} if rust else {}
-    def ready_for_cleanup():
-        for r,p in zip(clips,sources):
-            if not p.exists(): continue
-            if p!=REC/r['path'] or p.stat().st_size!=r['bytes'] or p.suffix!='.flv':
-                return False
-            if p.with_suffix('.xml').exists() and not (folder/'原始弹幕'/f'{sources.index(p)+1:04d}.xml').is_file():
-                return False
-        return True
+    inputs = sources + [p for p in xml_sources if p]
+    identities = {p:rust_ingest.fingerprint(p) for p in inputs}
+    source_hashes = {str(p):digest(p) for p in inputs}
 
     delivered={}
     with tempfile.TemporaryDirectory(prefix=key+'-',dir=RUNTIME/'processing') as tmp:
@@ -172,38 +166,75 @@ def execute(job):
         required.extend(['弹幕.xml','场次.json','时间映射.json'])
         if any(not inside(folder,f).stat().st_size for f in required):
             raise ValueError('归档缺少必要文件，保留原片')
-        if digest(stage/'视频.mp4')!=digest(folder/'视频.mp4') or (not rust and not ready_for_cleanup()):
-            raise processor.ReviewRequired('源文件变化或校验未通过，请检查归档')
-        if rust:
-            if mode=='all':
-                # Re-read both API-accepted paths and full file content after all
-                # staged deliverables have passed archive validation.
-                rust_ingest.job_sources(key)
-                for path,expected in source_hashes.items():
-                    if digest(Path(path))!=expected:
-                        raise processor.ReviewRequired('rust-srec 原片处理期间发生变化，原片保留')
-                for i,xml in enumerate(xml_sources,1):
-                    if xml and digest(xml)!=digest(folder/'原始弹幕'/f'{i:04d}.xml'):
-                        raise processor.ReviewRequired('原始弹幕与归档不匹配，原片保留')
-                if digest(stage/'来源.json')!=digest(folder/'来源.json'):
-                    raise processor.ReviewRequired('来源清单归档校验失败，原片保留')
-            # rust-srec owns these files and may retain or reference them in its
-            # database. This consumer never removes upstream video or XML.
-            update(job,'done','归档完成（上游原片保留）',100)
+        if any(digest(stage/name)!=digest(folder/name) for name in required if (stage/name).is_file()):
+            raise processor.ReviewRequired('归档文件校验失败，保留原片')
+        if mode!='all':
+            update(job,'done','学习资料已生成',100)
             return
-        if any(p.exists() for p in sources):
-            if (job['room_id'] in douyin.active() if job['room_id'] < 0 else
-                    any(r['room_id']==job['room_id'] and r['recording'] for r in bili_rooms())):
-                raise processor.ReviewRequired('主播已重新开播，暂时保留临时文件')
-            for i,p in enumerate(sources,1):
-                if not p.is_file(): continue
-                xml=p.with_suffix('.xml')
-                if xml.is_file() and digest(xml)!=digest(folder/'原始弹幕'/f'{i:04d}.xml'):
-                    raise processor.ReviewRequired('原始弹幕与归档不匹配')
-            for p in sources:
-                p.unlink(missing_ok=True)
-                p.with_suffix('.xml').unlink(missing_ok=True)
-        update(job,'done','归档完成',100)
+        if rust:
+            rust_ingest.job_sources(key)
+            if digest(stage/'来源.json')!=digest(folder/'来源.json'):
+                raise processor.ReviewRequired('来源清单归档校验失败，原片保留')
+        else:
+            for clip,source in zip(clips,sources,strict=True):
+                if (source!=REC/clip['path'] or source.stat().st_size!=clip['bytes']
+                        or source.suffix!='.flv' or source.with_suffix('.xml').exists() !=
+                        (source.with_suffix('.xml') in identities)):
+                    raise processor.ReviewRequired('录制分段或弹幕发生变化，原片保留')
+        for i,xml in enumerate(xml_sources,1):
+            if xml and digest(xml)!=digest(folder/'原始弹幕'/f'{i:04d}.xml'):
+                raise processor.ReviewRequired('原始弹幕与归档不匹配，原片保留')
+        if any(digest(path)!=source_hashes[str(path)] for path in inputs):
+            raise processor.ReviewRequired('原片处理期间发生变化，原片保留')
+    # All stages (including temporary workspace teardown) have succeeded.
+    finish_archive(job, sources, identities, rust)
+
+
+def finish_archive(job, sources, identities, rust):
+    """Only remove verified video segments. Never recurse into an engine directory."""
+    key = job['id']
+    if job['keep_original'] or settings()['keep_original']:
+        update(job,'done','归档完成（已保留原片）',100)
+        return
+    try:
+        if rust:
+            rust_ingest.confirm_cleanup(key, sources)
+        elif (job['room_id'] in douyin.active() if job['room_id'] < 0 else
+              any(r['room_id']==job['room_id'] and r['recording'] for r in bili_rooms())):
+            raise ValueError('主播已重新开播')
+        for path, identity in identities.items():
+            if (path.resolve(strict=True)!=path or path.is_relative_to(ARCHIVE)
+                    or rust_ingest.fingerprint(path)!=identity):
+                raise ValueError('原片发生变化')
+    except (HTTPException, OSError, ValueError, KeyError, TypeError):
+        log.warning('场次 %s 无法安全清理，原片保留', key, exc_info=True)
+        update(job,'review','归档完成，原片已保留',100,'无法确认录制状态或分段一致性，请检查原片')
+        return
+
+    # Commit the cleanup intent first. A crash must never cause this job to
+    # restart from missing inputs or let a later scan collect replacement files.
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if not may_remove_originals(c, job['started_at']):
+            c.execute("UPDATE jobs SET status='done',stage='归档完成（已保留原片）',progress=100,updated_at=? WHERE id=?",
+                      (now(),key))
+            return
+        changed = c.execute("""UPDATE jobs SET originals_removed=1,stage='归档完成，正在清理原片'
+                               WHERE id=? AND status='running' AND mode='all' AND originals_removed=0
+                               AND keep_original=0""", (key,))
+        if not changed.rowcount:
+            raise ValueError('任务状态已变化，停止清理')
+    try:
+        for path in sources:
+            if path.resolve(strict=True)!=path or rust_ingest.fingerprint(path)!=identities[path]:
+                raise ValueError('分段已变化')
+            path.unlink()
+    except (OSError, ValueError):
+        log.warning('场次 %s 原片清理未完成', key, exc_info=True)
+        update(job,'review','归档完成，原片清理中断',100,'请核对剩余原片，回放仍可使用')
+        return
+    update(job,'done','归档完成（已清理原片）',100)
+
 
 def main():
     from processor import ReviewRequired
@@ -211,6 +242,9 @@ def main():
     logging.basicConfig(level=logging.WARNING)
     init()
     with db() as c:
+        c.execute("""UPDATE jobs SET status='review',stage='归档完成，原片清理中断',
+                     error='请核对剩余原片，回放仍可使用',progress=100
+                     WHERE status='running' AND originals_removed=1 AND mode='all'""")
         c.execute("UPDATE jobs SET status='queued',stage='恢复中' WHERE status='running'")
     next_backup=0
     while True:

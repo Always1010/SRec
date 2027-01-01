@@ -248,3 +248,19 @@ def job_sources(key):
     if not sources:
         raise ValueError('rust-srec 场次分段记录缺失')
     return sources, xmls
+
+
+def confirm_cleanup(key, sources):
+    """Recheck the engine's ended session immediately before removing local videos."""
+    with db() as c:
+        row = c.execute('SELECT id,snapshot FROM rust_sessions WHERE job_id=?', (key,)).fetchone()
+    sid = row['id']
+    root = rust_engine.output_root().resolve(strict=True)
+    # The configured recorder writes to {session_id}/. Never remove inputs
+    # imported from a different layout, even if they can be read for playback.
+    if any(p.parent.parent != root or p.parent.name != sid for p in sources):
+        raise ValueError('原片不在本场录制目录内')
+    current = next((s for s in pages('/sessions') if s['id'] == sid), None)
+    if (not current or current.get('is_live') or not current.get('end_time')
+            or manifest(current) != json.loads(row['snapshot'])):
+        raise ValueError('录制场次或分段发生变化')

@@ -188,3 +188,74 @@ class RustIngestTest(TestCase):
         (self.output / 'z-first.mp4.xml').write_text('<i/>')
         rust_ingest.scan(quiet=0)
         self.assertEqual(queue.jobs(), [])
+
+    def prepare_new_recording(self):
+        # Mirror rust_setup's per-session directory and an enabled cleanup
+        # policy that was in effect before this synthetic recording started.
+        folder = self.output / self.sessions[0]['id']
+        folder.mkdir()
+        for segment in self.segments:
+            path = Path(segment['file_path'])
+            new = folder / path.name
+            path.rename(new)
+            path.with_suffix('.xml').rename(new.with_suffix('.xml'))
+            segment['file_path'] = str(new)
+        with common.db() as c:
+            c.execute("UPDATE settings SET value='1' WHERE key='cleanup_since'")
+            c.executemany("INSERT INTO settings VALUES(?, 'false')",
+                          [('transcribe',), ('ai',), ('cut_silence',)])
+        self.queued()
+        job = worker.claim()
+        self.assertFalse(job['keep_original'])
+        return job
+
+    def video_only(self, sources, target, cfg, report, mode, xml_sources):
+        timeline = Timeline([5000] * len(sources), [], 8000, 1000)
+        messages = process_danmaku(sources, target, timeline, xml_sources=xml_sources)
+        (target / '视频.mp4').write_bytes(b'validated')
+        info = dict(duration=10, danmaku=messages, segments=[], transcribed=False, summarized=False)
+        (target / 'info.json').write_text(common.encode(info), encoding='utf-8')
+        return info
+
+    def test_video_only_cleanup_is_scoped_and_survives_rescan(self):
+        job = self.prepare_new_recording()
+        sources, xmls = rust_ingest.job_sources(job['id'])
+        extra = sources[0].parent / 'untracked.mp4'
+        extra.write_bytes(b'unrelated')
+        with patch('processor.process', self.video_only):
+            worker.execute(job)
+        self.assertTrue(all(not p.exists() for p in sources))
+        self.assertEqual(extra.read_bytes(), b'unrelated')
+        self.assertTrue(all(p.exists() for p in xmls))
+        self.assertTrue(queue.jobs()[0]['originals_removed'])
+        with common.db() as c:
+            c.execute("UPDATE rust_sessions SET checked_at=NULL")
+        self.get.reset_mock()
+        rust_ingest.scan(quiet=0)
+        self.assertEqual([c.args[0] for c in self.get.call_args_list], ['/sessions'])
+        self.assertEqual(queue.jobs()[0]['status'], 'done')
+        self.assertRaises(HTTPException, queue.retry, job['id'])
+        queue.retry(job['id'], queue.Retry(mode='subtitle'))
+
+    def test_cleanup_aborts_on_failed_archive_or_late_segment(self):
+        job = self.prepare_new_recording()
+        sources, _ = rust_ingest.job_sources(job['id'])
+        with patch('processor.process', self.video_only):
+            with patch.object(worker, 'copy_atomic', side_effect=OSError('disk full')):
+                self.assertRaises(OSError, worker.execute, job)
+            self.assertTrue(all(p.is_file() for p in sources))
+            self.add_segment('late.ts', 2)
+            worker.execute(job)
+        self.assertTrue(all(p.is_file() for p in sources))
+        self.assertEqual(queue.jobs()[0]['status'], 'review')
+        self.assertFalse(queue.jobs()[0]['originals_removed'])
+
+    def test_switching_on_retention_protects_pending_job(self):
+        job = self.prepare_new_recording()
+        sources, _ = rust_ingest.job_sources(job['id'])
+        with common.db() as c:
+            c.execute("INSERT INTO settings VALUES('keep_original','true')")
+        with patch('processor.process', self.video_only):
+            worker.execute(job)
+        self.assertTrue(all(p.is_file() for p in sources))
+        self.assertFalse(queue.jobs()[0]['originals_removed'])
