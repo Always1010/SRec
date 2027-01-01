@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import time
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from .common import ARCHIVE, BIN, MODELS, REC, RUNTIME, db, encode, init, now, settings
 from .library import inside, publish, read_info
@@ -21,7 +21,13 @@ from . import rust_engine, rust_ingest
 log=logging.getLogger('worker')
 
 def clean(text):
-    return re.sub(r'[\x00-\x1f<>:"/\\|?*]', '_', text).strip(' .')[:65] or '直播'
+    name = re.sub(r'[\x00-\x1f<>:"/\\|?*]', '_', text).strip(' .')[:65].rstrip(' .') or '直播'
+    if os.name == 'nt':
+        # Leave room for the timestamp, metadata and staging filenames on NTFS.
+        name = name.encode('utf-16-le')[:130].decode('utf-16-le', errors='ignore').rstrip(' .')
+        if PureWindowsPath(name).is_reserved():
+            name = '_' + name
+    return name
 
 def claim():
     engine='rust-srec' if rust_engine.enabled() else 'legacy'
@@ -72,7 +78,7 @@ def deliver(job,stage,folder,info,completed,delivered):
         raise ValueError('归档目录不可为符号链接')
     folder.mkdir(parents=True,exist_ok=True)
     if (folder/'场次.json').exists():
-        existing=json.loads(inside(folder,'场次.json').read_text())
+        existing=json.loads(inside(folder,'场次.json').read_text(encoding='utf-8'))
         if existing['id']!=job['id']: raise ValueError('该场次目录已经被占用')
     meta={k:job[k] for k in ['id','title','owner','started_at','room_id']}
     (stage/'场次.json').write_text(encode(meta),encoding='utf-8')

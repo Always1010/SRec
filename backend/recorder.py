@@ -2,6 +2,7 @@
 from datetime import datetime
 import re
 import shutil
+import sys
 from threading import Lock
 import time
 from typing import Literal
@@ -10,6 +11,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from processor.tools import executable
 from .common import ARCHIVE, BIN, MODELS, TZ, db, encode, settings
 from .room_input import resolve
 from . import douyin, rust_engine
@@ -185,14 +187,24 @@ def cpu():
         v = list(map(int,f.readline().split()[1:9]))
     return sum(v), v[3]+v[4]
 
+def usage():
+    if sys.platform == 'win32':
+        import psutil
+        return round(psutil.cpu_percent(interval=0.1)), round(psutil.virtual_memory().percent)
+    start, idle = cpu()
+    time.sleep(0.1)
+    end, idle2 = cpu()
+    with open('/proc/meminfo') as f:
+        mem = {line.split(':')[0]:int(line.split()[1]) for line in f}
+    return (round(100*(1-(idle2-idle)/max(1,end-start))),
+            round(100-100*mem['MemAvailable']/mem['MemTotal']))
+
 @api.get('/status')
 def status():
     disk = shutil.disk_usage(ARCHIVE)
-    with open('/proc/meminfo') as f:
-        mem = {line.split(':')[0]:int(line.split()[1]) for line in f}
+    cpu_percent, memory_percent = usage()
     error = ''
     version = ''
-    start,idle = cpu()
     try:
         if rust_engine.enabled():
             version = rust_engine.get('/health')['version']
@@ -200,14 +212,12 @@ def status():
             version = gql('{version{fullSemVer} rooms{streaming}}')['version']['fullSemVer']
     except HTTPException as e:
         error = e.detail
-    time.sleep(0.1)
-    end,idle2 = cpu()
     return dict(engine='rust-srec' if rust_engine.enabled() else 'legacy',engine_version=version,
         recorder=not error,recorder_version=version,recorder_error=error,free_gb=round(disk.free/2**30,1),
-        total_gb=round(disk.total/2**30,1),memory_percent=round(100-100*mem['MemAvailable']/mem['MemTotal']),
-        cpu_percent=round(100*(1-(idle2-idle)/max(1,end-start))),
-        whisper=(BIN/'whisper-cli').is_file() and (MODELS/'ggml-base.bin').is_file(),
-        model=(BIN/'llama-cli').is_file() and (MODELS/'qwen.gguf').is_file())
+        total_gb=round(disk.total/2**30,1),memory_percent=memory_percent,
+        cpu_percent=cpu_percent,
+        whisper=executable(BIN, 'whisper-cli').is_file() and (MODELS/'ggml-base.bin').is_file(),
+        model=executable(BIN, 'llama-cli').is_file() and (MODELS/'qwen.gguf').is_file())
 
 def initialize():
     """Apply global defaults without subscribing to, removing or logging any room."""

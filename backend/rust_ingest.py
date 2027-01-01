@@ -7,6 +7,7 @@ after queuing is held for review instead of editing a published timeline.
 import hashlib
 import json
 import logging
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -49,16 +50,24 @@ def pages(path):
 def source_path(value):
     """Accept native absolute paths or paths relative to the shared output root."""
     root = rust_engine.output_root().resolve(strict=True)
-    if not isinstance(value, str) or not value or '\\' in value:
+    if not isinstance(value, str) or not value or (os.name != 'nt' and '\\' in value):
         raise ValueError('录播分段路径无效')
     raw = Path(value)
+    if os.name == 'nt':
+        # Rust canonicalization can return a verbatim drive path (\\?\C:\...).
+        if raw.drive.startswith('\\\\?\\') and len(raw.drive) == 6 and raw.drive.endswith(':'):
+            raw = Path(str(raw)[4:])
+        parts = raw.parts[1:] if raw.anchor else raw.parts
+        if (raw.anchor and not raw.is_absolute()) or any(
+                ':' in part or part.endswith((' ', '.')) or Path(part).is_reserved() for part in parts):
+            raise ValueError('录播分段路径无效')
     candidate = raw if raw.is_absolute() else root / raw
     if '..' in candidate.parts or not candidate.is_relative_to(root) or candidate == root:
         raise ValueError('录播分段不在 rust-srec 共享输出目录内')
     for part in [candidate, *candidate.parents]:
         if part == root:
             break
-        if part.is_symlink():
+        if part.is_symlink() or part.is_junction():
             raise ValueError('录播分段不可通过符号链接访问')
     resolved = candidate.resolve(strict=True)
     if resolved != candidate or not resolved.is_relative_to(root) or not resolved.is_file():

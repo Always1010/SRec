@@ -1,10 +1,15 @@
 """Run one offline subprocess at a time and propagate worker cancellation."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 import time
+
+
+def executable(directory, name):
+    return directory / (name + ".exe" if os.name == "nt" else name)
 
 
 class Tools:
@@ -22,7 +27,13 @@ class Tools:
         self.report(self.stage, self.progress)
 
     def run(self, name, *args, timeout=43200, stderr=False):
-        command = [self.bin / name, *map(str, args)]
+        command = [executable(self.bin, name), *map(str, args)]
+        if os.name == "nt" and name == "whisper-cli":
+            # whisper.cpp v1.9.6 decodes argv using the Windows code page.
+            # Its response file accepts the Chinese prompt as UTF-8.
+            response = self.scratch / "whisper.args"
+            response.write_text("\n".join(command[1:]), encoding="utf-8")
+            command = [command[0], "@" + response.name]
         deadline = time.monotonic() + timeout
         with tempfile.TemporaryFile(dir=self.scratch) as out, tempfile.TemporaryFile(dir=self.scratch) as err:
             with subprocess.Popen(command, cwd=self.scratch, stdout=out, stderr=err,

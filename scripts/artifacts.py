@@ -22,15 +22,23 @@ SHARED = {
 
 def target():
     machine = platform.machine()
+    if platform.system() == 'Windows' and machine.lower() in ('amd64', 'x86_64'):
+        return 'windows-x64'
     if platform.system() == 'Linux':
         if machine == 'x86_64':
             return 'linux-x64'
         if machine == 'aarch64' and 'asimddp' in Path('/proc/cpuinfo').read_text().split():
             return 'linux-arm64'
-    raise SystemExit('需要 Linux x86_64 或支持 dotprod 的 Linux ARM64')
+    raise SystemExit('需要 Windows x64、Linux x86_64 或支持 dotprod 的 Linux ARM64')
 
 
 def packages(name):
+    if name == 'windows-x64':
+        return {
+            'runtime/downloads/ffmpeg.zip': FFMPEG + 'win64-gpl-8.1.zip',
+            'runtime/downloads/llama.zip': LLAMA + 'win-cpu-x64.zip',
+            ENGINE + '.exe': RUST + 'x86_64-pc-windows-msvc.exe',
+        }
     arm = name == 'linux-arm64'
     return {
         'runtime/downloads/ffmpeg.tar.xz': FFMPEG + ('linuxarm64' if arm else 'linux64') + '-gpl-8.1.tar.xz',
