@@ -10,27 +10,62 @@ import LoadState from '../LoadState.vue'
 defineProps<{ params: URLSearchParams }>()
 const room = ref('')
 const platform = ref<Platform>('bilibili')
+const modes = [
+  { key: 'text', label: '昵称或链接' },
+  { key: 'room', label: '房间号' },
+  { key: 'uid', label: 'UID' },
+] as const
+const mode = ref<typeof modes[number]['key']>('text')
+const input = computed(() => room.value.trim())
+const numeric = computed(() => mode.value !== 'text')
+const placeholder = computed(() => {
+  if (platform.value === 'douyin') return '抖音号、昵称或直播间链接'
+  if (mode.value === 'uid') return '输入 UP 主的数字 UID'
+  if (mode.value === 'room') return '输入直播间号'
+  return '昵称、直播间或个人空间链接'
+})
+const inputError = computed(() => {
+  const value = input.value
+  if (!value || platform.value !== 'bilibili') return ''
+  if (!numeric.value) {
+    return /^\d+$/.test(value) ? '请选择「房间号」或「UID」' : ''
+  }
+  const uid = mode.value === 'uid'
+  if (!/^[1-9]\d*$/.test(value)) return (uid ? 'UID' : '房间号') + '应为不以 0 开头的纯数字'
+  if (BigInt(value) > (uid ? 9223372036854775807n : 2147483647n)) {
+    return uid ? 'UID 超出范围，请核对数字' : '房间号超出范围，若是用户编号请选择「UID」'
+  }
+  return ''
+})
+// Only raw input needs the UID marker. Search results already contain room IDs.
+const lookupValue = computed(() => mode.value === 'uid' ? 'UID:' + input.value : input.value)
 const searching = ref(false)
 const searchError = ref('')
 type Result = Pick<Room, 'name' | 'room_id' | 'live' | 'title'>
 const results = ref<Result[]>()
-const source = computed<Platform>(() => /^(https?:\/\/)?live\.douyin\.com\//i.test(room.value.trim()) ? 'douyin' : platform.value)
+const source = computed<Platform>(() => /^(https?:\/\/)?live\.douyin\.com\//i.test(input.value) ? 'douyin' : platform.value)
+const canAdd = computed(() => numeric.value || source.value === 'douyin' ||
+  /^(https?:\/\/)?((live|space)\.bilibili\.com\/|m\.bilibili\.com\/space\/)/i.test(input.value))
 const official = computed(() => source.value === 'douyin'
-  ? 'https://www.douyin.com/search/' + encodeURIComponent(room.value.trim()) + '?type=user'
-  : 'https://search.bilibili.com/upuser?keyword=' + encodeURIComponent(room.value.trim()))
+  ? 'https://www.douyin.com/search/' + encodeURIComponent(input.value) + '?type=user'
+  : 'https://search.bilibili.com/upuser?keyword=' + encodeURIComponent(input.value))
 const query = ref('')
 const health = useData(() => api<Health>('status'), 30000)
-watch([room, platform], () => {
+watch(platform, () => {
+  mode.value = 'text'
+  room.value = ''
+})
+watch([room, platform, mode], () => {
   results.value = undefined
   searchError.value = ''
 })
 async function searchRooms() {
-  if (!room.value.trim() || searching.value) return
+  if (!input.value || inputError.value || searching.value || busy.value) return
   searching.value = true
   searchError.value = ''
   results.value = undefined
   try {
-    results.value = await api<Result[]>('room-search', 'POST', { platform: source.value, query: room.value.trim() })
+    results.value = await api<Result[]>('room-search', 'POST', { platform: source.value, query: lookupValue.value })
   } catch (e) {
     searchError.value = (e as Error).message
   } finally {
@@ -68,7 +103,7 @@ const visible = computed(() => {
     [r.name, r.title, String(r.room_id), r.platform === 'douyin' ? '抖音' : 'b 站'].some(v => v.toLowerCase().includes(keyword)))
 })
 function add(value: string) {
-  if (!room.value.trim()) return
+  if (!input.value || inputError.value || searching.value) return
   mutate(async () => {
     await api('rooms', 'POST', { room: value, platform: source.value })
     room.value = ''
@@ -125,17 +160,24 @@ function record(r: Room) {
     </p>
   </section>
   <form class="panel add" @submit.prevent="searchRooms">
-    <div class="row lookup">
+    <div class="row lookup-options">
       <select v-model="platform" aria-label="直播平台" :disabled="busy || searching">
         <option value="bilibili">B 站</option>
         <option value="douyin">抖音</option>
       </select>
-      <input v-model="room" :disabled="busy || searching" class="field grow" maxlength="512" required
-        :placeholder="platform === 'douyin' ? '抖音号、昵称或直播间链接' : '昵称、房间号、UID 或链接'" aria-label="查找直播间">
-      <button class="btn" type="submit" :disabled="busy || searching || !room.trim()"><Search :size="17" />{{ searching ? '查询中' : '搜索' }}</button>
-      <button class="btn light" type="button" :disabled="busy || searching || !room.trim()" @click="add(room.trim())"><Plus :size="17" />直接添加</button>
+      <div v-if="platform === 'bilibili'" class="tabs" role="group" aria-label="查找方式">
+        <button v-for="item in modes" :key="item.key" type="button" :disabled="busy || searching"
+          :class="{active: mode === item.key}" :aria-pressed="mode === item.key" @click="mode = item.key">{{ item.label }}</button>
+      </div>
     </div>
-    <p class="muted small">{{ platform === 'douyin' ? '用抖音号或直播间链接直接添加。昵称搜索可能需要在抖音登录。' : '可直接添加房间号、直播间或个人空间链接。用户编号请写成 UID:数字。' }}</p>
+    <div class="row lookup">
+      <input v-model="room" :disabled="busy || searching" class="field grow" maxlength="512" required
+        :inputmode="numeric ? 'numeric' : 'text'" :aria-invalid="!!inputError" :aria-describedby="inputError ? 'lookup-error' : undefined"
+        :placeholder="placeholder" :aria-label="placeholder">
+      <button class="btn" type="submit" :disabled="busy || searching || !input || !!inputError"><Search :size="17" />{{ searching ? '查询中' : '搜索' }}</button>
+      <button v-if="canAdd" class="btn light" type="button" :disabled="busy || searching || !input || !!inputError" @click="add(lookupValue)"><Plus :size="17" />直接添加</button>
+    </div>
+    <p v-if="inputError" id="lookup-error" class="error small" role="status">{{ inputError }}</p>
     <div v-if="searchError || results" class="matches" aria-live="polite">
       <div v-if="searchError || !results?.length" class="between fallback">
         <span class="muted">{{ searchError || '没有找到匹配的直播间' }}</span>
@@ -223,16 +265,16 @@ function record(r: Room) {
 .filters label:focus-within { border-color: var(--accent) }
 @media(max-width: 560px) { .filters label { width: 100% } }
 .add { margin-bottom: 20px }
+.lookup-options { flex-wrap: wrap; margin-bottom: 12px }
 .lookup { max-width: 820px }
-.lookup select { flex: none }
 .matches { margin-top: 16px; max-height: 310px; overflow: auto }
 .match, .fallback { border-top: 1px solid var(--line); padding-block: 11px }
 .fallback { flex-wrap: wrap }
 .match .room-link { font-weight: 600 }
 @media (max-width: 660px) {
-  .add .lookup { display: grid; grid-template-columns: auto minmax(0, 1fr) }
-  .lookup .field { width: 100% }
-  .lookup .btn { padding-inline: 8px }
+  .add .lookup { flex-wrap: wrap }
+  .lookup .field { flex-basis: 100%; width: 100% }
+  .lookup .btn { flex: 1; padding-inline: 8px }
 }
 .add p, article p { margin-top: 10px }
 .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px,100%),1fr)); gap: 18px }

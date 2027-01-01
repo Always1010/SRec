@@ -40,7 +40,7 @@ def resolve(value: str) -> int:
     elif profile and int(profile[1]) < 2**63:
         rid = _room_for_user(profile[1])
     else:
-        raise HTTPException(422, '请输入 B 站直播间号、直播间链接、个人空间链接或 UID:数字')
+        raise HTTPException(422, '请核对房间号、UID 或 B 站链接')
     if not 0 < rid <= _MAX_ROOM:
-        raise HTTPException(422, '录播引擎不支持这个房间号。若输入的是用户编号，请在前面加 UID:')
+        raise HTTPException(422, '房间号超出范围，若是用户编号请选择「UID」')
     return rid
