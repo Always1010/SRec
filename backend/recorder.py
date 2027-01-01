@@ -1,4 +1,4 @@
-"""GraphQL adapter for the local LiveStudy recording engine."""
+"""Two-platform recording API with a legacy GraphQL rollback path."""
 from datetime import datetime
 import re
 import shutil
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .common import ARCHIVE, BIN, MODELS, TZ, db, encode, settings
 from .room_input import resolve
-from . import douyin
+from . import douyin, rust_engine
 
 api = APIRouter(prefix="/api")
 _add_lock = Lock()
@@ -107,6 +107,8 @@ def bili_rooms():
 
 @api.get('/rooms')
 def rooms():
+    if rust_engine.enabled():
+        return rust_engine.rooms()
     try:
         items = bili_rooms()
     except HTTPException:
@@ -127,8 +129,12 @@ def action(name, rid):
 @api.post('/rooms')
 def add(data:AddRoom):
     if data.platform == 'douyin' or re.match(r'^(?:https?://)?live\.douyin\.com/', data.room.strip(), re.I):
+        if rust_engine.enabled():
+            return rust_engine.add('douyin', douyin.parse(data.room))
         return douyin.add(data.room)
     rid = resolve(data.room)
+    if rust_engine.enabled():
+        return rust_engine.add('bilibili', rid)
     # Keep direct room IDs independent of the profile lookup service.
     with _add_lock:
         known = gql('{rooms{shortId roomConfig{roomId}}}')['rooms']
@@ -138,6 +144,8 @@ def add(data:AddRoom):
 
 @api.patch('/rooms/{rid}')
 def edit(rid:int,data:EditRoom):
+    if rust_engine.enabled():
+        return rust_engine.edit('bilibili', rid, data.model_dump(exclude_none=True))
     changed = options(data.model_dump(exclude_none=True))
     if changed:
         gql('mutation($id:Int!,$cfg:SetRoomConfigType!){setRoomConfig(roomId:$id,config:$cfg){roomConfig{roomId}}}',id=rid,cfg=changed)
@@ -145,12 +153,16 @@ def edit(rid:int,data:EditRoom):
 
 @api.delete('/rooms/{rid}')
 def remove(rid:int):
+    if rust_engine.enabled():
+        return rust_engine.remove('bilibili', rid)
     if any(r['room_id']==rid and r['recording'] for r in bili_rooms()):
         raise HTTPException(409,'请先停止当前录制')
     return action('removeRoom',rid)
 
 @api.post('/rooms/{rid}/{command}')
 def control(rid:int,command:Literal['start','stop']):
+    if rust_engine.enabled():
+        return rust_engine.control('bilibili', rid, command)
     if command=='start' and not any(r['room_id']==rid and r['live'] for r in bili_rooms()):
         raise HTTPException(409,'直播间尚未开播')
     return action(command+'Recording',rid)
@@ -162,7 +174,7 @@ def preferences():
 @api.patch('/settings')
 def save(data:Preferences):
     changes = data.model_dump(exclude_none=True)
-    if {'quality','danmaku'} & changes.keys():
+    if not rust_engine.enabled() and {'quality','danmaku'} & changes.keys():
         configure(settings()|changes)
     with db() as c:
         c.executemany('INSERT OR REPLACE INTO settings VALUES(?,?)',[(k,encode(v)) for k,v in changes.items()])
@@ -182,12 +194,16 @@ def status():
     version = ''
     start,idle = cpu()
     try:
-        version = gql('{version{fullSemVer} rooms{streaming}}')['version']['fullSemVer']
+        if rust_engine.enabled():
+            version = rust_engine.get('/health')['version']
+        else:
+            version = gql('{version{fullSemVer} rooms{streaming}}')['version']['fullSemVer']
     except HTTPException as e:
         error = e.detail
     time.sleep(0.1)
     end,idle2 = cpu()
-    return dict(recorder=not error,recorder_version=version,recorder_error=error,free_gb=round(disk.free/2**30,1),
+    return dict(engine='rust-srec' if rust_engine.enabled() else 'legacy',engine_version=version,
+        recorder=not error,recorder_version=version,recorder_error=error,free_gb=round(disk.free/2**30,1),
         total_gb=round(disk.total/2**30,1),memory_percent=round(100-100*mem['MemAvailable']/mem['MemTotal']),
         cpu_percent=round(100*(1-(idle2-idle)/max(1,end-start))),
         whisper=(BIN/'whisper-cli').is_file() and (MODELS/'ggml-base.bin').is_file(),

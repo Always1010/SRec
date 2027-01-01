@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from .common import db, now, settings
+from . import rust_engine
 
 api = APIRouter(prefix='/api/rooms/douyin')
 BASE = 'https://live.douyin.com/'
@@ -116,6 +117,7 @@ class Edit(BaseModel):
     model_config = ConfigDict(extra='forbid')
     auto: bool | None = None
     quality: Quality | None = None
+    danmaku: bool | None = None
 
 
 def current(c, web_id):
@@ -128,6 +130,10 @@ def current(c, web_id):
 
 @api.patch('/{web_id}')
 def edit(web_id: str, data: Edit):
+    if rust_engine.enabled():
+        return rust_engine.edit('douyin', web_id, data.model_dump(exclude_none=True))
+    if data.danmaku is not None:
+        raise HTTPException(409, '旧版引擎不支持抖音弹幕')
     with db() as c:
         current(c, web_id)
         c.execute("""UPDATE douyin_rooms SET auto=coalesce(?,auto),quality=coalesce(?,quality)
@@ -137,6 +143,8 @@ def edit(web_id: str, data: Edit):
 
 @api.delete('/{web_id}')
 def remove(web_id: str):
+    if rust_engine.enabled():
+        return rust_engine.remove('douyin', web_id)
     with db() as c:
         if current(c, web_id)['recording']:
             raise HTTPException(409, '请先停止当前录制')
@@ -146,6 +154,8 @@ def remove(web_id: str):
 
 @api.post('/{web_id}/{command}')
 def control(web_id: str, command: Literal['start', 'stop']):
+    if rust_engine.enabled():
+        return rust_engine.control('douyin', web_id, command)
     with db() as c:
         room = current(c, web_id)
         if command == 'start' and not room['live']:

@@ -61,7 +61,26 @@ def init():
         CREATE TABLE IF NOT EXISTS clips(path TEXT PRIMARY KEY,job_id TEXT NOT NULL
           REFERENCES jobs(id),closed INTEGER DEFAULT 0,stamp REAL, bytes INTEGER DEFAULT 0);
         CREATE INDEX IF NOT EXISTS clips_job ON clips(job_id);
+        CREATE TABLE IF NOT EXISTS rust_rooms(
+          id TEXT PRIMARY KEY, platform TEXT NOT NULL CHECK(platform IN ('bilibili','douyin')),
+          rid TEXT NOT NULL, auto INTEGER NOT NULL, quality TEXT NOT NULL, danmaku INTEGER NOT NULL,
+          mode TEXT NOT NULL, removed INTEGER DEFAULT 0, live INTEGER DEFAULT 0,
+          offline INTEGER DEFAULT 0, title TEXT DEFAULT '', checked TEXT, error TEXT DEFAULT '');
+        CREATE UNIQUE INDEX IF NOT EXISTS rust_binding ON rust_rooms(platform,rid) WHERE removed=0;
+        CREATE TABLE IF NOT EXISTS rust_sessions(
+          id TEXT PRIMARY KEY,job_id TEXT UNIQUE NOT NULL REFERENCES jobs(id),
+          snapshot TEXT NOT NULL DEFAULT '',stable_since REAL NOT NULL DEFAULT 0,
+          error TEXT NOT NULL DEFAULT '',checked_at TEXT);
+        CREATE TABLE IF NOT EXISTS rust_segments(
+          session_id TEXT NOT NULL REFERENCES rust_sessions(id),segment_id TEXT NOT NULL,
+          segment_index INTEGER NOT NULL,path TEXT NOT NULL,xml_path TEXT,
+          fingerprint TEXT NOT NULL,PRIMARY KEY(session_id,segment_id),
+          UNIQUE(session_id,segment_index));
         """)
+        # Preserve every legacy queue and archive entry when upgrading or rolling back.
+        c.execute('BEGIN IMMEDIATE')
+        if 'engine' not in {r['name'] for r in c.execute('PRAGMA table_info(jobs)')}:
+            c.execute("ALTER TABLE jobs ADD COLUMN engine TEXT NOT NULL DEFAULT 'legacy'")
 
 def settings():
     with db() as c:

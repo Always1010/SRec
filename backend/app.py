@@ -1,5 +1,7 @@
 """One same-origin LAN endpoint for playback and recorder administration."""
+import asyncio
 import ipaddress
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -7,13 +9,30 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import common, recorder, library, queue, douyin, capture, discovery
+from . import common, recorder, library, queue, douyin, capture, discovery, rust_engine
 
 @asynccontextmanager
 async def lifespan(app):
     common.init()
-    async with capture.monitor():
+    if not rust_engine.enabled():
+        async with capture.monitor():
+            yield
+        return
+
+    async def supervise():
+        while True:
+            try:
+                await asyncio.to_thread(rust_engine.reconcile)
+            except Exception:
+                logging.getLogger(__name__).exception('本场录制状态同步失败')
+            await asyncio.sleep(15)
+
+    task = asyncio.create_task(supervise())
+    try:
         yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 app = FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 networks = [ipaddress.ip_network(n) for n in
