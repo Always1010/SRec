@@ -1,12 +1,12 @@
 # SRec 部署指南
 
-[返回使用指南](../README.md) · [文件位置](#文件存放在哪里) · [修改配置](#部署后修改配置) · [服务管理](#服务与更新) · [旧版迁移](#从旧录播姬迁移)
+[返回使用指南](../README.md) · [文件位置](#文件存放在哪里) · [修改配置](#部署后修改配置) · [服务管理](#服务与更新)
 
-本页介绍 Ubuntu 24.04 的部署、更新和迁移。Windows x64 用户请参阅 [Windows 原生部署指南](windows.md)。
+本页介绍如何在 Ubuntu 24.04 上部署和管理 SRec。Windows x64 用户请参阅 [Windows 原生部署指南](windows.md)。
 
 ## Ubuntu 一键部署
 
-首次安装时，把仓库克隆到工作区的 `code/` 目录，运行 [部署脚本](../scripts/deploy.py)。以下示例将 SRec 安装在 `~/SRec`。已有安装请直接查看[服务与更新](#服务与更新)或[旧版迁移](#从旧录播姬迁移)。
+将仓库克隆到工作区的 `code/` 目录，运行[部署脚本](../scripts/deploy.py)。以下示例使用 `~/SRec` 作为工作区。
 
 **运行前请确认**
 
@@ -24,7 +24,7 @@ cd ~/SRec/code
 
 脚本会创建目录和配置，按架构下载程序并校验 SHA-256（[通用文件](artifacts.sha256)、[ARM64](linux-arm64.sha256)、[x86_64](linux-x64.sha256)），构建转写工具和网站，安装[指定版本的 rust-srec](../scripts/prepare-rust.sh)，通过 sudo 注册三个开机自启的服务。启动后会检查服务、录制引擎连接和模型文件，并打印访问地址。请勿用 sudo 运行整个脚本。
 
-在本机打开 `http://127.0.0.1:8787/`，或在局域网内打开 `http://部署设备的局域网IP:8787/`。首次安装的「直播监控」列表为空，按[使用指南](../README.md)添加直播间即可。
+在本机打开 `http://127.0.0.1:8787/`，或在局域网内打开 `http://部署设备的局域网IP:8787/`。在「直播监控」中添加直播间。
 
 > 管理后台免登录。默认允许本机、`192.168.1.0/24` 和 `192.168.31.0/24` 访问。请只允许可信设备访问，不要将 8787 端口开放到公网。录制引擎只监听 `127.0.0.1:12555`。
 
@@ -73,7 +73,7 @@ SREC_OUTPUT=/home/ubuntu/SRec/runtime/rust-srec/output
 BILI_NETWORKS=127.0.0.0/8,192.168.1.0/24,192.168.31.0/24
 ```
 
-旧安装如果没有这个文件，归档目录默认为 `/data/share/直播录播`，原片仍在工作区的 `runtime/rust-srec/output/`。只改网段时，仅添加或修改 `BILI_NETWORKS`，不要照抄其他路径。
+只改网段时，仅修改 `BILI_NETWORKS`，保留原有存储路径。
 
 ### 修改访问网段
 
@@ -111,7 +111,7 @@ rsync -acn --itemize-changes ../archive/ /mnt/library/SRec/
 | 停止或启动全部服务 | `./scripts/service.sh stop` 或 `./scripts/service.sh start` |
 | 停止并移除服务注册，保留程序、数据和归档 | `./scripts/service.sh uninstall` |
 
-重启网站不会停止 rust-srec 录制。重启或停止 rust-srec 会中断两个平台的录制，操作前先检查「直播监控」。旧版网站服务名可能不同，查看日志时以 `status` 的输出为准。
+重启网站不会停止 rust-srec 录制。重启或停止 rust-srec 会中断两个平台的录制，操作前先检查「直播监控」。
 
 ### 首次部署中断怎么办
 
@@ -125,7 +125,7 @@ rsync -acn --itemize-changes ../archive/ /mnt/library/SRec/
 - 首次启动时脚本会更换录制引擎的管理员密码。请成套备份 `engine.db`、`engine.env`、`api.key` 和 `admin.password`，不要公开或提交这些文件。备份运行中的 SQLite 时使用在线备份接口。
 - 「处理任务」中暂停队列会中断当前处理，恢复后从该任务起点重做。录制不受影响。已有视频可重新转写字幕，已有文稿可重新生成总结。清理原片后无法重新剪辑。
 - 默认剪去低于 −40 dB 且持续至少 8 秒的静音，两端各保留 1 秒。全程静音或预计剪掉超过 70% 时，任务会显示「待检查」。先核对原片和「设置」中的静音参数，再重试。
-- 处理程序每天在 `../runtime/backups/` 保存一份 SQLite 快照，保留最近 7 份。手动备份也会复用当天已有的快照。请另存到其他磁盘，并一起备份 rust-srec 的数据库、密钥、原片和归档目录。旧模式回退还需要 `../runtime/recorder/config*.json` 和原有二进制程序。
+- 处理程序每天在 `../runtime/backups/` 保存一份 SQLite 快照，保留最近 7 份。手动备份也会复用当天已有的快照。请另存到其他磁盘，并一起备份 rust-srec 的数据库、密钥、原片和归档目录。
 
 ```bash
 # 生成或查看当天的数据库快照
@@ -137,17 +137,4 @@ rsync -acn --itemize-changes ../archive/ /mnt/library/SRec/
 
 重建索引会读取归档中的场次元数据，保留已有进度，无法找回丢失的笔记和收藏。若要回退数据库，先停止全部服务，移走并保留 `../runtime/library.sqlite3` 及同名的 `-wal`、`-shm` 文件（如有），将快照复制为 `../runtime/library.sqlite3`，再重建索引并启动服务。
 
-## 从旧录播姬迁移
-
-先更新工作区代码。迁移只适用于按本项目方式安装的 ubuntu 用户及 systemd 服务，旧版网站可能名为 `bili-study.service`。请先确保两平台都未开播、没有待处理任务，且旧服务可访问。若已有另一个 rust-srec 实例，不要共用其数据库、端口或工作目录。
-
-```bash
-./scripts/service.sh migrate
-./scripts/publish-web.sh
-```
-
-脚本创建 `runtime/migration.XXXXXXXX/`，备份 SQLite、旧引擎配置、网站环境文件（如有）、三份服务单元及旧前端位置。它先将房间以停用状态导入，再核对平台、开播状态和队列，随后切换服务。B 站沿用原弹幕选项，抖音沿用网站的默认弹幕选项。不会迁移平台登录凭据。切换后在「直播监控」核对两个平台的最近检查、画质和弹幕设置。观察首场直播及回放，确认音视频、弹幕、字幕和总结正常后再处理旧安装文件。
-
-如需回退到旧引擎，请先等录制与处理全部结束，再把实际备份目录传给 `./scripts/service.sh rollback ../runtime/migration.XXXXXXXX`。脚本恢复旧单元和旧监控配置的使用，保留当前网站、兼容数据库和历史归档。两个引擎的监控修改不会自动互相同步。请勿用迁移前数据库覆盖新笔记或播放进度。新机器无需运行迁移。
-
-[接口约定](../contracts/api.md) · [开发约定](../AGENTS.md) · [旧版录播姬源码及构建说明](https://github.com/Always1010/SRec/tree/beb6694b6ba7d8afb927a9e30c32f8210276ad31/recorder)
+[接口约定](../contracts/api.md) · [开发约定](../AGENTS.md)
