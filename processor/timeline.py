@@ -117,12 +117,15 @@ def _events(path: Path, offset: int, length: int, timeline: Timeline):
         node.clear()
 
 
-def process_danmaku(sources: list[Path], target: Path, timeline: Timeline) -> list[dict]:
+def process_danmaku(sources: list[Path], target: Path, timeline: Timeline,
+                    xml_sources: list[Path | None] | None = None) -> list[dict]:
+    if xml_sources is not None and len(xml_sources) != len(sources):
+        raise ValueError('视频与弹幕分段数量不一致')
     events = []
     offset = 0
     for idx, (source, length) in enumerate(zip(sources, timeline.durations, strict=True), 1):
-        xml = source.with_suffix(".xml")
-        if xml.is_file():
+        xml = source.with_suffix(".xml") if xml_sources is None else xml_sources[idx - 1]
+        if xml is not None and xml.is_file():
             original = target / "原始弹幕" / f"{idx:04d}.xml"
             original.parent.mkdir(exist_ok=True)
             shutil.copyfile(xml, original)

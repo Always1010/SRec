@@ -87,7 +87,8 @@ def _images(tools, target: Path, duration):
     return [{"time": idx * step, "src": f"thumbs/{img.name}"} for idx, img in enumerate(images)]
 
 
-def render(tools: Tools, sources: list[Path], target: Path, settings: dict) -> dict:
+def render(tools: Tools, sources: list[Path], target: Path, settings: dict,
+           xml_sources: list[Path | None] | None = None) -> dict:
     if not sources:
         raise ValueError("没有录播文件")
     db = float(settings.get("silence_db", -40))
@@ -106,7 +107,7 @@ def render(tools: Tools, sources: list[Path], target: Path, settings: dict) -> d
         offset += length
     timeline = Timeline(durations, silences, round(minimum * 1000), round(padding * 1000))
     tools.update("校正弹幕", 15)
-    messages = process_danmaku(sources, target, timeline)
+    messages = process_danmaku(sources, target, timeline, xml_sources=xml_sources)
     clips = []
     offset = 0
     for idx, (source, length) in enumerate(zip(sources, durations, strict=True)):

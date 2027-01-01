@@ -41,13 +41,16 @@ def register(path, session, rid, owner, title, started, closed):
                      progress,updated_at) VALUES(?,?,?,?,?,'collecting','正在录制',0,?)""",
                   (key,rid,title or '未命名直播',owner or str(rid),started,now()))
         c.execute("UPDATE jobs SET started_at=min(started_at,?),updated_at=? WHERE id=?",(started,now(),key))
-        c.execute('INSERT INTO clips VALUES(?,?,?,?,?)',(path,key,closed,stamp,size))
+        c.execute('INSERT INTO clips(path,job_id,closed,stamp,bytes) VALUES(?,?,?,?,?)',(path,key,closed,stamp,size))
     return key
 
 @api.post('/internal/recorder')
 def webhook(request:Request, event:dict):
     if request.client.host!='127.0.0.1':
         raise HTTPException(403)
+    from . import rust_engine
+    if rust_engine.enabled():
+        raise HTTPException(409,'当前使用 rust-srec，旧引擎通知已停用')
     kind=event.get('EventType')
     if kind in ('FileOpening','FileClosed'):
         data=event['EventData']
@@ -81,7 +84,7 @@ def scan(active,quiet=100,*,douyin_only=False):
         register(path,key,rid,match[2],match[4],dt.isoformat(),True)
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        for job in c.execute("SELECT id,room_id FROM jobs WHERE status='collecting'").fetchall():
+        for job in c.execute("SELECT id,room_id FROM jobs WHERE status='collecting' AND engine='legacy'").fetchall():
             if job['room_id'] in active or (douyin_only and job['room_id'] > 0): continue
             clips=c.execute("SELECT * FROM clips WHERE job_id=?",(job['id'],)).fetchall()
             if not clips: continue
@@ -120,8 +123,22 @@ def retry(key:str, data:Retry=Retry()):
         if job['status'] not in ('done','failed','review'):
             raise HTTPException(409,'任务正在队列中')
         if data.mode=='all':
-            sources=c.execute('SELECT path FROM clips WHERE job_id=?',(key,)).fetchall()
-            if not sources or any(not inside(REC,r[0]).is_file() for r in sources):
+            from . import rust_engine
+            current='rust-srec' if rust_engine.enabled() else 'legacy'
+            if job['engine']!=current:
+                raise HTTPException(409,'请先切换到该场次的录制引擎，再重新处理原视频；字幕和总结可直接重试')
+            if job['engine']=='rust-srec':
+                # Re-ingest the entire latest session after a quiet window. This
+                # also recovers late persisted segments without editing an old
+                # published timeline in place.
+                c.execute("UPDATE rust_sessions SET snapshot='',stable_since=0,error='',checked_at=NULL WHERE job_id=?",(key,))
+                c.execute('DELETE FROM rust_segments WHERE session_id IN (SELECT id FROM rust_sessions WHERE job_id=?)',(key,))
+                c.execute("""UPDATE jobs SET status='collecting',stage='等待重新接入完整场次',
+                  progress=0,error='',updated_at=?,mode='all' WHERE id=?""",(now(),key))
+                return {'ok':True}
+            else:
+                sources=[inside(REC,r[0]) for r in c.execute('SELECT path FROM clips WHERE job_id=?',(key,))]
+            if not sources or any(not p.is_file() for p in sources):
                 raise HTTPException(409,'原视频已按归档策略清理，可单独重新生成字幕或总结')
         elif not c.execute("SELECT id FROM videos WHERE id=?",(key,)).fetchone():
             raise HTTPException(409,'请先完成视频处理')

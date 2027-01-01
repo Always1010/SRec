@@ -28,7 +28,8 @@ def _publish(target: Path, output: Path, info: dict):
 
 
 def process(sources: list[Path], output: Path, settings: dict,
-            report: Callable[[str, int], None], mode: str = "all") -> dict:
+            report: Callable[[str, int], None], mode: str = "all",
+            xml_sources: list[Path | None] | None = None) -> dict:
     """Run media, transcription and optional summary in a private work directory."""
     if mode not in ("all", "subtitle", "summary"):
         raise ValueError("未知的处理阶段")
@@ -43,7 +44,8 @@ def process(sources: list[Path], output: Path, settings: dict,
             paths = [Path(p).resolve(strict=True) for p in sources]
             if any(p.is_relative_to(output) for p in paths):
                 raise ValueError("原片和成品工作目录需要分开")
-            info = render(tools, paths, target, settings)
+            info = (render(tools, paths, target, settings) if xml_sources is None else
+                    render(tools, paths, target, settings, xml_sources=xml_sources))
             _publish(target, output, info)
             tools.update("视频已就绪", 55)
         else:

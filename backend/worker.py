@@ -16,6 +16,7 @@ from .queue import scan
 from fastapi import HTTPException
 from .recorder import bili_rooms
 from . import douyin
+from . import rust_engine, rust_ingest
 
 log=logging.getLogger('worker')
 
@@ -23,9 +24,12 @@ def clean(text):
     return re.sub(r'[\x00-\x1f<>:"/\\|?*]', '_', text).strip(' .')[:65] or '直播'
 
 def claim():
+    engine='rust-srec' if rust_engine.enabled() else 'legacy'
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
-        task=c.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY updated_at LIMIT 1").fetchone()
+        task=c.execute("""SELECT * FROM jobs WHERE status='queued'
+                         AND (engine=? OR mode IN ('subtitle','summary')) ORDER BY updated_at LIMIT 1""",
+                       (engine,)).fetchone()
         if not task: return None
         job=dict(task)
         if not job['folder']:
@@ -96,8 +100,18 @@ def execute(job):
         raise ValueError('请检查归档目录')
     with db() as c:
         clips=c.execute('SELECT * FROM clips WHERE job_id=? ORDER BY path',(key,)).fetchall()
-    sources=[inside(REC,r['path']) for r in clips]
     mode=job['mode']
+    rust=job.get('engine','legacy')=='rust-srec'
+    if mode!='all':
+        # Published-video retries work across engine changes and never inspect,
+        # connect to, or clean up either recorder's raw files.
+        sources,xml_sources=[],[]
+    elif rust:
+        sources,xml_sources=rust_ingest.job_sources(key)
+    else:
+        sources=[inside(REC,r['path']) for r in clips]
+        xml_sources=[p.with_suffix('.xml') if p.with_suffix('.xml').is_file() else None for p in sources]
+    source_hashes={str(p):digest(p) for p in [*sources,*[p for p in xml_sources if p]]} if rust else {}
     def ready_for_cleanup():
         for r,p in zip(clips,sources):
             if not p.exists(): continue
@@ -111,6 +125,12 @@ def execute(job):
     with tempfile.TemporaryDirectory(prefix=key+'-',dir=RUNTIME/'processing') as tmp:
         stage=Path(tmp)/'output'
         stage.mkdir()
+        if rust and mode=='all':
+            (stage/'来源.json').write_text(encode(dict(engine='rust-srec',
+                segments=[dict(position=i,path=str(p),sha256=source_hashes[str(p)].hex(),
+                    xml=str(xml) if xml else None,
+                    xml_sha256=source_hashes[str(xml)].hex() if xml else None)
+                    for i,(p,xml) in enumerate(zip(sources,xml_sources),1)])),encoding='utf-8')
         if mode!='all':
             # A retry never touches the published files until it succeeds.
             for path in folder.rglob('*'):
@@ -132,14 +152,32 @@ def execute(job):
             if mode=='all' and pct in (55,80) and pct not in state['published']:
                 deliver(job,stage,folder,read_info(stage),False,delivered)
                 state['published'].add(pct)
-        info=processor.process(sources,stage,cfg,report,mode=mode)
+        info=(processor.process(sources,stage,cfg,report,mode=mode,xml_sources=xml_sources) if rust else
+              processor.process(sources,stage,cfg,report,mode=mode))
         deliver(job,stage,folder,info,True,delivered)
         required=['视频.mp4','弹幕.xml','视频.srt','文稿.md','info.json','场次.json','时间映射.json']
         if cfg['ai']: required.append('总结.md')
         if any(not inside(folder,f).stat().st_size for f in required):
             raise ValueError('归档缺少必要文件，保留原片')
-        if digest(stage/'视频.mp4')!=digest(folder/'视频.mp4') or not ready_for_cleanup():
+        if digest(stage/'视频.mp4')!=digest(folder/'视频.mp4') or (not rust and not ready_for_cleanup()):
             raise processor.ReviewRequired('源文件变化或校验未通过，请检查归档')
+        if rust:
+            if mode=='all':
+                # Re-read both API-accepted paths and full file content after all
+                # staged deliverables have passed archive validation.
+                rust_ingest.job_sources(key)
+                for path,expected in source_hashes.items():
+                    if digest(Path(path))!=expected:
+                        raise processor.ReviewRequired('rust-srec 原片处理期间发生变化，原片保留')
+                for i,xml in enumerate(xml_sources,1):
+                    if xml and digest(xml)!=digest(folder/'原始弹幕'/f'{i:04d}.xml'):
+                        raise processor.ReviewRequired('原始弹幕与归档不匹配，原片保留')
+                if digest(stage/'来源.json')!=digest(folder/'来源.json'):
+                    raise processor.ReviewRequired('来源清单归档校验失败，原片保留')
+            # rust-srec owns these files and may retain or reference them in its
+            # database. This consumer never removes upstream video or XML.
+            update(job,'done','归档完成（上游原片保留）',100)
+            return
         if any(p.exists() for p in sources):
             if (job['room_id'] in douyin.active() if job['room_id'] < 0 else
                     any(r['room_id']==job['room_id'] and r['recording'] for r in bili_rooms())):
@@ -171,12 +209,20 @@ def main():
                 log.exception("备份失败，不影响录制和处理")
         try:
             try:
-                active={r['room_id'] for r in bili_rooms() if r['recording']}
-            except HTTPException:
-                # Never finalize a Bilibili source when its recording state is unknown.
-                scan(douyin.active(), douyin_only=True)
-            else:
-                scan(active | douyin.active())
+                if rust_engine.enabled():
+                    rust_ingest.scan()
+                else:
+                    try:
+                        active={r['room_id'] for r in bili_rooms() if r['recording']}
+                    except HTTPException:
+                        # Never finalize a Bilibili source when its recording state is unknown.
+                        scan(douyin.active(), douyin_only=True)
+                    else:
+                        scan(active | douyin.active())
+            except Exception:
+                # Already accepted sources and published-video retries do not
+                # depend on a recorder connection. Leave discovery to retry.
+                log.exception('录制队列扫描失败，稍后自动补漏')
             if not settings()['paused'] and shutil.disk_usage(ARCHIVE).free>50*2**30:
                 job=claim()
                 if job:
