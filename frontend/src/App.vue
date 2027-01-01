@@ -37,7 +37,7 @@ watch(hash, () => {
   query.value = params.value.get('q') || ''
   const title = nav.find(item => item.path === path.value)?.name ||
     ({ search: '搜索', watch: '播放', settings: '设置', license: '开源许可' } as Record<string, string>)[path.value]
-  document.title = (title || '直播学习站') + ' · LiveStudy'
+  document.title = title ? title + ' · SRec' : 'SRec'
 }, { immediate: true })
 
 let internalBack = false
@@ -79,7 +79,9 @@ onUnmounted(() => {
   <div v-else class="site">
     <header class="topbar">
       <div class="wrap top-inner">
-        <a class="brand" href="#/home" aria-label="LiveStudy 首页">Live<span>Study</span></a>
+        <a class="brand" href="#/home" aria-label="SRec 首页">
+          <img src="./srec.svg?no-inline" alt="" />SRec
+        </a>
         <nav aria-label="主导航">
           <a v-for="item in nav" :key="item.path" :href="'#/' + item.path" :aria-current="path === item.path ? 'page' : undefined">
             <component :is="item.icon" :size="18" />{{ item.name }}

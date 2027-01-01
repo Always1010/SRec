@@ -102,7 +102,7 @@ export async function api<T>(path: string, method = 'GET', data?: unknown): Prom
     return body
   } catch (err) {
     if (controller.signal.aborted) throw new Error('请求超时，请检查服务状态。')
-    if (err instanceof TypeError) throw new Error('无法连接学习站，请检查网络。')
+    if (err instanceof TypeError) throw new Error('无法连接 SRec，请检查网络。')
     throw err
   } finally {
     clearTimeout(timer)

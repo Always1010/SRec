@@ -78,9 +78,9 @@ a { text-decoration: none; color: inherit }
 .topbar { background: var(--card); border-bottom: 1px solid var(--line); margin-bottom: 32px }
 .top-inner, .brand, .global-search, .topbar nav, .topbar nav a { display: flex; align-items: center }
 .top-inner { gap: 6px; height: 66px }
-.brand { color: var(--text); font: 700 23px/1 Arial, sans-serif; letter-spacing: -1px }
+.brand { gap: .3em; flex: none; color: var(--text); font: 700 23px/1 Arial, sans-serif; letter-spacing: -1px }
 .topbar nav a svg { display: none }
-.brand span { color: var(--accent) }
+.brand img { width: 1.12em; height: 1.12em }
 .topbar nav { align-self: stretch; margin-left: clamp(16px, 3vw, 48px); gap: clamp(14px, 2.2vw, 36px) }
 .topbar nav a { position: relative; height: 100%; gap: 7px; font-weight: 500; font-size: 15px; white-space: nowrap; color: var(--muted) }
 .topbar nav a:is([aria-current], :hover) { color: var(--accent); font-weight: 600 }

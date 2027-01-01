@@ -15,10 +15,10 @@ const licenses = [
 <template>
   <section class="panel stack">
     <h1>开源许可与版权声明</h1>
-    <p>LiveStudy © 2026 LiveStudy contributors。你可以按照 GPL 第 3 版修改和再分发本软件。本软件不提供任何担保。</p>
+    <p>SRec © 2026 LiveStudy contributors。你可以按照 GPL 第 3 版修改和再分发本软件。本软件不提供任何担保。</p>
     <p>本项目基于
       <a class="link" href="https://github.com/BililiveRecorder/BililiveRecorder/tree/v2.20.0" target="_blank" rel="noreferrer">BililiveRecorder v2.20.0</a>
-      开发 B 站录制功能。© 2018–2026 Genteure。LiveStudy 于 2026-12-26 修改了构建、管理界面与直播状态查询。
+      开发 B 站录制功能。© 2018–2026 Genteure。项目于 2026-12-26 修改了构建、管理界面与直播状态查询。
     </p>
     <details v-for="[title, text] in licenses" :key="title">
       <summary>{{ title }}</summary>
