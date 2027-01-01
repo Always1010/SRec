@@ -36,3 +36,30 @@ class LibraryTest(TestCase):
                     self.assertEqual(client.get('/api/search?q=哪种').json(),[])
                     self.assertEqual(client.get('/api/search?q=哪一种&danmaku=true').json()[0]['time'],4)
                     self.assertEqual(client.get('/media/v/info.json').status_code,404)
+
+    def test_video_only_reindex_and_optional_materials(self):
+        from backend import maintenance, queue
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch.multiple(common,ARCHIVE=root,RUNTIME=root,REC=root/'rec'), \
+                    patch.object(library,'ARCHIVE',root), patch.object(maintenance,'ARCHIVE',root):
+                common.init()
+                folder=root/'示例'/'合成场次'
+                folder.mkdir(parents=True)
+                key='a'*24
+                meta=dict(id=key,owner='示例',title='合成场次',started_at=common.now(),room_id=1)
+                info=dict(duration=80,width=640,height=360,transcribed=False,summarized=False)
+                for name,data in [('场次.json',meta),('info.json',info)]:
+                    (folder/name).write_text(common.encode(data))
+                (folder/'视频.mp4').write_bytes(b'abcdefgh')
+                (folder/'文稿.md').write_text('旧时间轴的文稿')
+                self.assertEqual(maintenance.reindex(),1)
+                self.assertEqual(library.detail(key)['width'],640)
+                self.assertFalse(library.detail(key)['files']['transcript'])
+                with common.db() as c:
+                    c.execute("INSERT INTO jobs(id,status,originals_removed) VALUES (?,'done',1)",(key,))
+                for mode in ['all','summary']:
+                    with self.assertRaises(queue.HTTPException):
+                        queue.retry(key,queue.Retry(mode=mode))
+                queue.retry(key,queue.Retry(mode='subtitle'))
+                self.assertEqual(queue.jobs()[0]['status'],'queued')

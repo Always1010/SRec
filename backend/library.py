@@ -26,6 +26,15 @@ def inside(root:Path, name:str):
 def read_info(folder):
     return json.loads(inside(folder,'info.json').read_text(encoding='utf-8'))
 
+def material_available(info, name):
+    # Older archives have no stage flags. A new full render may supersede
+    # files left from a different timeline; never offer those for download.
+    if name in (FILES['subtitle'], FILES['transcript']):
+        return info.get('transcribed', True)
+    if name == FILES['summary']:
+        return info.get('summarized', True)
+    return True
+
 def index_rows(vid, title, info):
     yield vid,'title',0,title
     yield vid,'summary',0,info.get('summary','')
@@ -46,6 +55,8 @@ def publish(meta, folder, info, status):
             (vid,meta['room_id'],meta['owner'],meta['title'],meta['started_at'],
              str(folder.relative_to(ARCHIVE)),info['duration'],encode(info.get('tags',[])),
              info.get('summary',''),status))
+        has_text = material_available(info, FILES['transcript']) and (folder / FILES['transcript']).is_file()
+        c.execute('UPDATE videos SET has_transcript=? WHERE id=?', (has_text, vid))
         c.execute('INSERT OR REPLACE INTO questions VALUES(?,?)',(vid,encode(info.get('questions',[]))))
         c.execute('DELETE FROM search WHERE video_id=?',(vid,))
         c.executemany('INSERT INTO search VALUES(?,?,?,?)',index_rows(vid,meta['title'],info))
@@ -63,7 +74,7 @@ def url(vid, filename):
 def summary(row):
     item = dict(row)
     item.pop("folder")
-    item.update(tags=json.loads(row['tags']),favorite=bool(row['favorite']),
+    item.update(has_transcript=bool(row['has_transcript']), tags=json.loads(row['tags']),favorite=bool(row['favorite']),
                 cover=url(row['id'],COVER),src=url(row['id'],FILES['video']))
     return item
 
@@ -83,7 +94,9 @@ def detail(vid:str):
     result = summary(row)
     result.update({k:info.get(k,[]) for k in ARRAYS})
     result['notes_md'] = info.get('notes_md','')
-    result['files'] = {k:url(vid,v) if inside(folder,v).is_file() else '' for k,v in FILES.items()}
+    result.update(width=info.get('width'), height=info.get('height'))
+    result['files'] = {k:url(vid,v) if material_available(info,v) and inside(folder,v).is_file() else ''
+                       for k,v in FILES.items()}
     for t in result['thumbnails']:
         t['src'] = url(vid,t['src'])
     return result
@@ -92,6 +105,8 @@ def detail(vid:str):
 def media(vid:str,name:str):
     folder = inside(ARCHIVE,video_row(vid)['folder'])
     if name not in (*FILES.values(),COVER) and not re.fullmatch(r'(?:thumbs/)?[\w-]+\.jpg',name):
+        raise HTTPException(404)
+    if name in (FILES['subtitle'], FILES['transcript'], FILES['summary']) and not material_available(read_info(folder),name):
         raise HTTPException(404)
     path = inside(folder,name)
     if not path.is_file():

@@ -147,7 +147,7 @@ def execute(job):
                     shutil.copyfile(path,stage/rel)
                     s=(stage/rel).stat()
                     delivered[str(rel)]=(s.st_mtime_ns,s.st_size)
-            if mode=='summary': cfg['ai']=True
+            cfg.update(transcribe=True, ai=mode=='summary')
         state={'stage':None,'published':set()}
         def report(label,pct):
             if settings()['paused']:
@@ -160,9 +160,14 @@ def execute(job):
                 state['published'].add(pct)
         info=(processor.process(sources,stage,cfg,report,mode=mode,xml_sources=xml_sources) if rust else
               processor.process(sources,stage,cfg,report,mode=mode))
+        required=['视频.mp4','info.json']
+        if cfg['transcribe']:
+            required.extend(['视频.srt','文稿.md'])
+            if cfg['ai']: required.append('总结.md')
+        if any(not (stage/f).is_file() or not (stage/f).stat().st_size for f in required):
+            raise ValueError('处理结果不完整，保留原片')
         deliver(job,stage,folder,info,True,delivered)
-        required=['视频.mp4','弹幕.xml','视频.srt','文稿.md','info.json','场次.json','时间映射.json']
-        if cfg['ai']: required.append('总结.md')
+        required.extend(['弹幕.xml','场次.json','时间映射.json'])
         if any(not inside(folder,f).stat().st_size for f in required):
             raise ValueError('归档缺少必要文件，保留原片')
         if digest(stage/'视频.mp4')!=digest(folder/'视频.mp4') or (not rust and not ready_for_cleanup()):

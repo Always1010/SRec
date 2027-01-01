@@ -107,8 +107,9 @@ def scan(active,quiet=100,*,douyin_only=False):
 @api.get('/api/jobs')
 def jobs():
     with db() as c:
-        return [dict(r) for r in c.execute("""SELECT j.id,j.title,j.owner,j.status,j.stage,j.progress,
-         j.error,j.updated_at,v.id video_id FROM jobs j LEFT JOIN videos v ON v.id=j.id
+        return [dict(r, has_transcript=bool(r['has_transcript']), originals_removed=bool(r['originals_removed']))
+                for r in c.execute("""SELECT j.id,j.title,j.owner,j.status,j.stage,j.progress,
+         j.error,j.updated_at,j.originals_removed,v.id video_id,v.has_transcript FROM jobs j LEFT JOIN videos v ON v.id=j.id
          WHERE j.status!='collecting' ORDER BY j.updated_at DESC""")]
 
 class Retry(Body):
@@ -123,6 +124,8 @@ def retry(key:str, data:Retry=Retry()):
         if job['status'] not in ('done','failed','review'):
             raise HTTPException(409,'任务正在队列中')
         if data.mode=='all':
+            if job['originals_removed']:
+                raise HTTPException(409,'原片已清理，仍可从回放生成字幕、文稿和总结')
             from . import rust_engine
             current='rust-srec' if rust_engine.enabled() else 'legacy'
             if job['engine']!=current:
@@ -140,8 +143,12 @@ def retry(key:str, data:Retry=Retry()):
                 sources=[inside(REC,r[0]) for r in c.execute('SELECT path FROM clips WHERE job_id=?',(key,))]
             if not sources or any(not p.is_file() for p in sources):
                 raise HTTPException(409,'原视频已按归档策略清理，可单独重新生成字幕或总结')
-        elif not c.execute("SELECT id FROM videos WHERE id=?",(key,)).fetchone():
-            raise HTTPException(409,'请先完成视频处理')
+        else:
+            video=c.execute("SELECT has_transcript FROM videos WHERE id=?",(key,)).fetchone()
+            if not video:
+                raise HTTPException(409,'请先完成视频处理')
+            if data.mode=='summary' and not video['has_transcript']:
+                raise HTTPException(409,'请先生成字幕和文稿，再生成 AI 总结')
         c.execute("""UPDATE jobs SET status='queued',stage='等待重试',progress=0,error='',updated_at=?,
             mode=? WHERE id=?""",(now(),data.mode,key))
     return {'ok':True}

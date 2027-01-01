@@ -30,9 +30,15 @@ def reindex():
     for path in ARCHIVE.glob('*/*/场次.json'):
         folder=path.parent
         if any(f.resolve()!=f or not f.is_file() for f in
-               (path,folder/'info.json',folder/'视频.mp4',folder/'视频.srt',folder/'文稿.md')):
+               (path,folder/'info.json',folder/'视频.mp4')):
             continue
         try:
+            info=read_info(folder)
+            materials=['视频.srt','文稿.md'] if info.get('transcribed',True) else []
+            if info.get('summarized'):
+                materials.append('总结.md')
+            if any(f.resolve()!=f or not f.is_file() for f in (folder/name for name in materials)):
+                continue
             meta=json.loads(path.read_text(encoding='utf-8'))
             if not re.fullmatch('[0-9a-f]{24}',meta['id']):
                 raise ValueError('场次 ID 无效')
@@ -40,7 +46,7 @@ def reindex():
                 existing=c.execute('SELECT folder,status FROM videos WHERE id=?',(meta['id'],)).fetchone()
             if existing and (ARCHIVE/existing[0]!=folder or existing[1]!='ready'):
                 raise ValueError('路径冲突或任务未完成')
-            publish(meta,folder,read_info(folder),'ready')
+            publish(meta,folder,info,'ready')
             count+=1
         except (KeyError,ValueError,TypeError,sqlite3.Error,OSError) as error:
             print('跳过',folder,error)
