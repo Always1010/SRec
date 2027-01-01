@@ -1,6 +1,6 @@
 # <img src="frontend/src/srec.svg" width="36" height="36" align="absmiddle" alt=""> SRec · 直播录制与回放
 
-SRec 在局域网内自动录制 B 站和抖音直播。回看时，搜一句话就能跳到对应片段。字幕、文稿和 AI 总结都在本机生成。
+SRec 在局域网内自动录制 B 站和抖音直播。支持本机生成字幕、文稿和 AI 总结。
 
 ## 录制第一场直播
 
