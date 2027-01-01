@@ -24,3 +24,10 @@ class DeploymentSafetyTest(TestCase):
         for value in ('0.0.0.0/0', '192.168.1.0/24,8.8.8.8', '10.0.0.0/7'):
             with self.subTest(value=value), self.assertRaises(SystemExit):
                 deploy.networks(value)
+
+    def test_engine_checksum_failure_does_not_replace_existing_binary(self):
+        engine = Path(self.enterContext(TemporaryDirectory())) / 'rust-srec'
+        engine.write_bytes(b'another architecture')
+        with self.assertRaisesRegex(SystemExit, 'SHA-256'):
+            deploy.artifacts.fetch(engine, 'unused', '0' * 64)
+        self.assertEqual(engine.read_bytes(), b'another architecture')

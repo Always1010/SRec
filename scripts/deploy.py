@@ -16,6 +16,11 @@ import sys
 import time
 import urllib.request
 
+if __package__:
+    from . import artifacts
+else:
+    import artifacts
+
 CODE = Path(__file__).resolve().parents[1]
 ROOT = CODE.parent
 RUNTIME = ROOT / 'runtime'
@@ -68,11 +73,11 @@ def check_host():
         raise SystemExit('请将仓库克隆到工作区的 code/ 下，工作区路径仅用英文、数字、点、下划线和连字符')
     if pwd.getpwuid(os.getuid()).pw_name != 'ubuntu' or not os.access(ROOT, os.W_OK):
         raise SystemExit('请使用有工作区写权限和 sudo 权限的 ubuntu 用户，不要用 sudo 执行整个脚本')
+    artifacts.target()
     release = platform.freedesktop_os_release()
-    if (release['ID'] != 'ubuntu' or release['VERSION_ID'] != '24.04' or platform.machine() != 'aarch64'
-            or 'asimddp' not in Path('/proc/cpuinfo').read_text().split()):
-        raise SystemExit('当前安装脚本需要 Ubuntu 24.04 ARM64 和支持 dotprod 的处理器')
-    commands = 'git python3 node npm cmake g++ make curl tar xz sha256sum sudo systemctl hostname'
+    if release['ID'] != 'ubuntu' or release['VERSION_ID'] != '24.04':
+        raise SystemExit('当前安装脚本需要 Ubuntu 24.04')
+    commands = 'git python3 node npm cmake g++ make curl tar xz sudo systemctl hostname'
     missing = [cmd for cmd in commands.split() if not shutil.which(cmd)]
     if sys.version_info[:2] != (3, 12) or not importlib.util.find_spec('ensurepip'):
         missing.append('Python 3.12 + python3.12-venv')
@@ -117,7 +122,7 @@ def verify():
 
 
 def main():
-    parser = argparse.ArgumentParser(description='SRec 首次部署（Ubuntu 24.04 ARM64）')
+    parser = argparse.ArgumentParser(description='SRec 首次部署（Ubuntu 24.04 ARM64 / x86_64）')
     parser.add_argument('--check', action='store_true', help='只检查环境并显示路径，不下载、不写文件、不启动服务')
     parser.add_argument('--archive', default=str(ROOT / 'archive'), help='回放和资料目录，默认工作区/archive')
     parser.add_argument('--recordings', default=str(OUTPUT), help='原片目录，默认工作区/runtime/rust-srec/output')
