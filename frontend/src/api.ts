@@ -30,7 +30,9 @@ export interface Room {
   danmaku: boolean
   quality: string
   avatar: string
-  connected: boolean
+  connected?: boolean | null
+  recording_seconds?: number | null
+  bytes?: number | null
 }
 export interface Job {
   id: string
@@ -57,6 +59,8 @@ export interface Config {
   whisper: string
 }
 export interface Health {
+  engine: 'rust-srec' | 'legacy'
+  engine_version: string
   recorder: boolean
   recorder_version: string
   recorder_error: string
@@ -115,6 +119,7 @@ export function useData<T>(loader: () => Promise<T>, poll = 0) {
   const error = ref('')
   const busy = ref(false)
   const loading = ref(false)
+  const updatedAt = ref('')
   let seq = 0
   let timer: number | undefined
   async function refresh() {
@@ -124,6 +129,7 @@ export function useData<T>(loader: () => Promise<T>, poll = 0) {
       const result = await loader()
       if (seq === request) {
         data.value = result
+        updatedAt.value = new Date().toISOString()
         error.value = ''
       }
     } catch (e) {
@@ -161,7 +167,7 @@ export function useData<T>(loader: () => Promise<T>, poll = 0) {
     clearInterval(timer)
     document.removeEventListener('visibilitychange', update)
   })
-  return { data, error, busy, refresh, mutate }
+  return { data, error, busy, refresh, mutate, updatedAt }
 }
 
 export function duration(value: number) {

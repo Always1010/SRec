@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Activity, CircleCheck, HardDrive, Radio, Save, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
+import { Activity, CircleCheck, ExternalLink, HardDrive, Radio, RefreshCw, Save, SlidersHorizontal, Sparkles } from 'lucide-vue-next'
 import { api, useData, type Health, type Config } from '../api'
+import { engineName, engineVersion } from '../recorder'
 import LoadState from '../LoadState.vue'
 import Quality from '../Quality.vue'
 import Switch from '../Switch.vue'
@@ -44,7 +45,7 @@ async function save() {
 <template>
   <form @submit.prevent="save">
     <div class="page-head between">
-      <h1>设置</h1>
+      <div><h1>设置</h1><p class="muted small">录制、处理与学习资料的工作方式</p></div>
       <div class="row">
         <span v-if="saved" class="link" role="status"><CircleCheck :size="16" />已保存</span>
         <button type="submit" class="btn" :disabled="saving || !changes.length"><Save :size="16" />{{ saving ? '保存中…' : '保存设置' }}</button>
@@ -60,7 +61,7 @@ async function save() {
               <Quality :value="config.quality" @change="edit({quality: $event})" />
             </label>
             <div class="between setting">
-              <span class="grow">保存 B 站弹幕<small>抖音仅录制音视频。</small></span>
+              <span class="grow">默认保存弹幕<small>{{ status?.engine === 'legacy' ? '旧版引擎仅支持 B 站弹幕。' : 'B 站与抖音均可保存弹幕；可在直播监控中单独调整。' }}</small></span>
               <Switch label="默认保存弹幕" :on="config.danmaku" @toggle="edit({danmaku: $event})" />
             </div>
           </section>
@@ -85,26 +86,37 @@ async function save() {
         </fieldset>
         <aside class="stack">
           <section class="panel">
-            <h2 class="row"><Activity :size="20" />服务状态</h2>
+            <div class="between"><h2 class="row"><Activity :size="20" />服务状态</h2><button type="button" class="icon" title="刷新服务状态" aria-label="刷新服务状态" @click="health.refresh"><RefreshCw /></button></div>
             <p v-if="health.error.value" class="error">{{ health.error.value }}</p>
             <template v-if="status">
-              <div class="setting between"><span class="grow">B 站录播姬<small v-if="status.recorder_version">v{{ status.recorder_version }}</small></span><span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
-              <p v-if="status.recorder_error" class="error small">{{ status.recorder_error }}</p>
+              <div class="setting between"><span class="grow">{{ engineName(status) }}<small v-if="engineVersion(status)">v{{ engineVersion(status) }}</small></span><span class="tag" :class="{ active:status.recorder }">{{ status.recorder ? '已连接' : '未连接' }}</span></div>
+              <p class="muted small">{{ status.engine === 'rust-srec' ? '独立运行的 rust-srec 录制服务，通过适配接口接入 SRec 学习系统。' : '当前处于回退模式，使用 B 站录播姬与抖音独立采集。' }}</p>
+              <div v-if="!status.recorder" class="diagnostic" role="status">
+                <p class="error small">{{ status.recorder_error || '未能连接录制引擎' }}</p>
+                <p class="muted small">{{ status.engine === 'rust-srec' ? '请检查 rust-srec API 服务是否运行，以及本机引擎地址和访问凭据是否匹配。' : '请检查录播姬是否运行及连接配置。抖音采集独立运行。' }}</p>
+              </div>
+              <div class="capability-list small"><span>B 站</span><span>抖音</span><span>{{ status.engine === 'rust-srec' ? '音视频与弹幕' : '兼容回退' }}</span></div>
+              <a href="#/rooms" class="link service-link">查看直播监控<ExternalLink :size="13" /></a>
               <div class="setting between"><span class="grow">语音识别<small>{{ config.whisper }}</small></span><span class="tag" :class="{active:status.whisper}">{{ status.whisper ? '已安装' : '未就绪' }}</span></div>
               <div class="setting between"><span class="grow">总结模型<small>{{ config.model }}</small></span><span class="tag" :class="{active:status.model}">{{ status.model ? '已安装' : '未就绪' }}</span></div>
               <div class="setting between small muted"><span>CPU {{ status.cpu_percent }}%</span><span>内存 {{ status.memory_percent }}%</span></div>
             </template>
+            <p v-else-if="!health.error.value" class="muted small" role="status">正在检查录制服务与本地模型…</p>
           </section>
           <section class="panel">
             <h2 class="row"><HardDrive :size="20" />录播归档</h2>
-            <p>{{ config.archive }}</p>
+            <p class="archive-path">{{ config.archive }}</p>
             <template v-if="status">
-              <progress :value="status.total_gb - status.free_gb" :max="status.total_gb" aria-label="已用磁盘空间" />
+              <progress v-if="status.total_gb > 0" :value="Math.max(0, status.total_gb - status.free_gb)" :max="status.total_gb" aria-label="已用磁盘空间" />
               <small>剩余 {{ status.free_gb }} GB，共 {{ status.total_gb }} GB</small>
               <p v-if="status.free_gb <= 50" class="warn small">剩余空间不足，处理队列需要超过 50 GB 的可用空间。</p>
             </template>
           </section>
-          <a href="#/license" class="link">开源许可与版权声明 · GPLv3</a>
+          <section class="panel attribution">
+            <h3>开源组件与界面借鉴</h3>
+            <p class="muted small">录制接入 rust-srec v0.9.4；监控状态、筛选与诊断交互参考其控制台设计。SRec 保留 Vue 3 学习界面与资料处理流程。</p>
+            <a href="#/license" class="link">查看许可、版权与回退说明<ExternalLink :size="13" /></a>
+          </section>
         </aside>
       </div>
     </LoadState>
@@ -121,6 +133,14 @@ small { display: block; font-size: 13px; color: var(--muted); margin-top: 3px }
 input { width: 90px }
 .unit { width: 20px }
 p, progress { margin-top: 14px }
+.page-head p { margin-top: 3px }
+.capability-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px }
+.capability-list span { background: var(--soft); color: var(--accent); border-radius: 5px; padding: 2px 8px }
+.diagnostic { background: var(--bg); border: 1px solid var(--line); padding: 12px; border-radius: 9px; margin-top: 14px }
+.diagnostic p { margin-top: 0 }
+.diagnostic p + p { margin-top: 6px }
+.service-link, .attribution .link { margin-top: 12px }
+.archive-path { font-family: monospace; overflow-wrap: anywhere }
 progress { display: block; width: 100%; height: 8px; accent-color: var(--accent) }
 @media(max-width: 800px) {
   .layout { grid-template-columns: minmax(0,1fr) }

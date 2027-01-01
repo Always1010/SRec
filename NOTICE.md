@@ -4,7 +4,15 @@ Copyright © 2026 LiveStudy contributors
 
 SRec 自有代码按 GNU General Public License 第 3 版（SPDX `GPL-3.0-only`）发布。你可以依照 [LICENSE](LICENSE) 使用、研究、修改和再分发本软件。在适用法律允许的范围内，本软件不提供任何担保，包括适销性或特定用途适用性担保。
 
-## BililiveRecorder（录播姬）
+## rust-srec
+
+Copyright (c) 2025 the rust-srec project authors
+
+- 自 2027-01-01 起，SRec 通过本机 REST API 使用 [rust-srec v0.9.4](https://github.com/hua0512/rust-srec/tree/rust-srec-v0.9.4) 的官方独立后端进行直播监控、音视频及弹幕录制。安装脚本按版本和 SHA-256 从上游获取程序。上游采用 MIT 或 Apache-2.0 双许可证，本项目选择 [MIT](licenses/rust-srec-MIT.txt)，保留[上游 NOTICE 和 Scuffle 归属声明](licenses/rust-srec-NOTICE.txt)。
+- 监控页的状态概览、筛选、录制数据与异常提示参考了上游控制台的交互，以 Vue 3 独立实现。未打包上游 React 前端。SRec 独立维护，未经上游官方发布或背书。
+- 如随安装包分发上游程序，应附带上述版权、许可及第三方声明，并核对该发行版的依赖许可。
+
+## BililiveRecorder（录播姬，旧版回退）
 
 Copyright © 2018-2026 Genteure。原项目及贡献者保留其权利。
 

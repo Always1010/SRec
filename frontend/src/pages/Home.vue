@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ArrowRight, BookOpenCheck, Star, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Plus, Radio, Video } from 'lucide-vue-next'
+import { Activity, AlertTriangle, ArrowRight, BookOpenCheck, Star, ChevronRight, CircleCheck, CircleHelp, Clapperboard, History, NotebookPen, Play, Plus, Radio, Video } from 'lucide-vue-next'
 import { api, duration, historyOf, useData, watchUrl, type Config, type Health, type Job, type Note, type Question, type Room, type Video as Recording } from '../api'
+import { engineName, engineVersion, needsAttention } from '../recorder'
 import LoadState from '../LoadState.vue'
 import VideoTile from '../VideoTile.vue'
 defineProps<{ params: URLSearchParams }>()
@@ -22,6 +23,7 @@ const counts = computed(() => {
     live: rooms.filter(r => r.live).length,
     recording: rooms.filter(r => r.recording).length,
     auto: rooms.filter(r => r.auto).length,
+    attention: rooms.filter(needsAttention).length,
   }
 })
 const roomTip = computed(() => {
@@ -58,6 +60,7 @@ function favorite(v: Recording) {
             <a v-else class="btn" href="#/rooms">管理直播间<ArrowRight :size="16" /></a>
           </div>
           <p class="muted detail">{{ roomTip }}</p>
+          <a v-if="counts?.attention" href="#/rooms" class="link monitor-alert"><AlertTriangle :size="14" />{{ counts.attention }} 个直播间需要检查</a>
           <dl class="metrics">
             <div><dt>直播间总数</dt><dd>{{ counts?.total ?? '—' }}</dd></div>
             <div><dt>直播中</dt><dd :class="{ active: counts?.live }">{{ counts?.live ?? '—' }}</dd></div>
@@ -124,8 +127,9 @@ function favorite(v: Recording) {
         </section>
       </div>
       <a href="#/settings" class="status muted small row">
-        <CircleCheck v-if="data.health.recorder" :size="15" />{{ data.health.recorder ? 'B 站录播已连接' : 'B 站录播未连接' }}
-        <span v-if="data.rooms?.some(r => r.platform === 'douyin')">· 抖音{{ data.rooms.some(r => r.error) ? '检查异常' : '监控中' }}</span>
+        <CircleCheck v-if="data.health.recorder" :size="15" /><Activity v-else :size="15" />
+        {{ engineName(data.health) }}<span v-if="engineVersion(data.health)">v{{ engineVersion(data.health) }}</span> · {{ data.health.recorder ? '引擎已连接' : '引擎未连接' }}
+        <span v-if="counts?.attention">· {{ counts.attention }} 个直播间需关注</span>
         <span>·</span>剩余空间 {{ data.health.free_gb.toFixed(1) }} GB
       </a>
     </div>
@@ -141,6 +145,7 @@ function favorite(v: Recording) {
 .site .heading h1 { font-size: 21px }
 .heading .btn { padding: 7px 13px }
 .detail { margin-top: 4px }
+.monitor-alert { margin-top: 8px }
 .metrics { display: grid; grid-template-columns: repeat(3,1fr); margin: auto 0 0; padding-top: 27px }
 .metrics div + div { border-left: 1px solid var(--line); padding-left: 20% }
 .metrics dt { font-size: 14px; color: var(--muted) }
