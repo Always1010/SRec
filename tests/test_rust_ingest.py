@@ -22,7 +22,7 @@ class RustIngestTest(TestCase):
         self.enterContext(patch.object(library, 'ARCHIVE', archive))
         self.enterContext(patch.object(queue, 'REC', self.root / 'legacy'))
         self.enabled = self.enterContext(patch.object(rust_engine, 'enabled', return_value=True))
-        self.enterContext(patch.object(rust_engine, 'output_root', return_value=self.output))
+        self.enterContext(patch.dict('os.environ', SREC_OUTPUT=str(self.output)))
         self.enterContext(patch.object(rust_engine, 'platform_for', return_value='bilibili'))
         self.get = self.enterContext(patch.object(rust_engine, 'get', side_effect=self.api))
         common.init()

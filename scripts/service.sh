@@ -18,16 +18,38 @@ if [[ -f /etc/systemd/system/$web ]] && grep -Fq 'bili-recorder.service' "/etc/s
   engine=bili-recorder.service
 fi
 units=("$engine" "$web" bili-worker.service)
+# Read only the two documented path assignments. Never execute service.env as shell code.
+load_paths() {
+  local line path
+  BILI_ARCHIVE=/data/share/直播录播
+  SREC_OUTPUT="$root/runtime/rust-srec/output"
+  if [[ -f $root/runtime/service.env ]]; then
+    while IFS= read -r line || [[ -n $line ]]; do
+      case "$line" in
+        BILI_ARCHIVE=*) BILI_ARCHIVE=${line#*=} ;;
+        SREC_OUTPUT=*) SREC_OUTPUT=${line#*=} ;;
+      esac
+    done < "$root/runtime/service.env"
+  fi
+  for path in "$BILI_ARCHIVE" "$SREC_OUTPUT"; do
+    [[ $path =~ ^/[[:alnum:]_./-]+$ && $(realpath -m "$path") == "$path" ]] || {
+      echo '存储目录必须是无空格、无引号的绝对路径，不能使用符号链接'; exit 1;
+    }
+  done
+  export BILI_ARCHIVE SREC_OUTPUT
+}
 write_unit() {
   local name=$1 template=$1
   if [[ $name == "$web" ]]; then template=live-study.service; fi
-  sed "s|@ROOT@|$root|g; s|live-study.service|$web|g" "deploy/$template" | sudo tee "/etc/systemd/system/$name" >/dev/null
+  sed "s|@ROOT@|$root|g; s|live-study.service|$web|g; s|@OUTPUT@|$SREC_OUTPUT|g" "deploy/$template" | sudo tee "/etc/systemd/system/$name" >/dev/null
 }
 preflight() {
   [[ $(id -un) == ubuntu && "$root" =~ ^/[a-zA-Z0-9_./-]+$ ]] || { echo '需由 ubuntu 用户在无空格的标准目录运行'; exit 1; }
   test -s "$root/releases/current/index.html"
   test -x "$py"
-  mkdir -p /data/share/直播录播
+  load_paths
+  mkdir -p "$BILI_ARCHIVE" "$SREC_OUTPUT"
+  [[ -w $BILI_ARCHIVE && -w $SREC_OUTPUT ]] || { echo '无法写入归档或原片目录'; exit 1; }
   if [[ -e /etc/systemd/system/rust-srec.service ]] && ! grep -Fqx "WorkingDirectory=$root/runtime/rust-srec" /etc/systemd/system/rust-srec.service; then
     echo '已存在其他 rust-srec 服务，停止安装'; exit 1
   fi
@@ -99,6 +121,10 @@ case "${1:-status}" in
     "$py" -m backend.rust_migrate check-rollback
     restore_units "$(realpath "$2")"
     ;;
+  backup|reindex)
+    load_paths
+    "$py" -m backend.maintenance "$1"
+    ;;
   restart-app) sudo systemctl restart "$web" bili-worker.service ;;
   status) systemctl --no-pager --lines=0 status "${units[@]}" ;;
   start|stop|restart) sudo systemctl "$1" "${units[@]}" ;;
@@ -110,5 +136,5 @@ case "${1:-status}" in
     sudo systemctl daemon-reload
     echo '已移除服务注册。项目、运行数据及归档全部保留。'
     ;;
-  *) echo '用法：service.sh {install|migrate|rollback|status|start|stop|restart|restart-app|uninstall}'; exit 2 ;;
+  *) echo '用法：service.sh {install|migrate|rollback|backup|reindex|status|start|stop|restart|restart-app|uninstall}'; exit 2 ;;
 esac

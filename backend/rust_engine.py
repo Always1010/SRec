@@ -2,6 +2,7 @@
 from datetime import datetime
 import os
 import re
+from pathlib import Path
 from threading import Lock
 import time
 
@@ -23,8 +24,9 @@ def enabled():
     return mode == 'rust-srec'
 
 
-def output_root():
-    return common.RUNTIME / 'rust-srec' / 'output'
+def output_root(state=None):
+    state = state or common.RUNTIME / 'rust-srec'
+    return Path(os.getenv('SREC_OUTPUT', state / 'output'))
 
 
 def request(method, path, *, body=None, params=None):

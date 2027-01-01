@@ -9,8 +9,8 @@ WorkingDirectory=@ROOT@/runtime/rust-srec
 ExecStart=@ROOT@/vendor/rust-srec-0.9.4/rust-srec
 EnvironmentFile=@ROOT@/runtime/rust-srec/engine.env
 Environment=DATABASE_URL=sqlite://@ROOT@/runtime/rust-srec/engine.db
-Environment=OUTPUT_DIR=@ROOT@/runtime/rust-srec/output
-Environment=RUST_SREC_OUTPUT_ROOTS=@ROOT@/runtime/rust-srec/output
+Environment=OUTPUT_DIR=@OUTPUT@
+Environment=RUST_SREC_OUTPUT_ROOTS=@OUTPUT@
 Environment=LOG_DIR=@ROOT@/runtime/rust-srec/logs
 Environment=API_BIND_ADDRESS=127.0.0.1
 Environment=API_PORT=12555

@@ -8,6 +8,7 @@ import time
 import httpx
 
 from .common import RUNTIME
+from .rust_engine import output_root
 
 VERSION = '0.9.4'
 
@@ -63,7 +64,7 @@ def setup(root: Path, port: int):
         if any(config.get(k) for k in ('pipeline', 'paired_segment_pipeline', 'session_complete_pipeline')):
             raise SystemExit('发现已有工作流，请使用独立的 rust-srec 数据目录')
         # Preserve one original per segment. Only SRec edits and publishes recordings.
-        values = dict(output_folder=str(root / 'output' / '{session_id}'),
+        values = dict(output_folder=str(output_root(root) / '{session_id}'),
                       output_filename_template='%Y%m%d-%H%M%S-%i', record_danmu=True,
                       auto_thumbnail=False, danmu_statistics='{"enabled":false}',
                       max_download_duration_secs=3600, min_segment_size_bytes=0,
