@@ -15,7 +15,8 @@ const saving = ref(false)
 const saved = ref(false)
 const edits = ref<Partial<Config>>({})
 const config = computed(() => data.value && { ...data.value, ...edits.value })
-const changes = computed(() => Object.entries(edits.value).filter(([k, v]) => data.value?.[k as keyof Config] !== v))
+const changes = computed(() => Object.entries(edits.value).filter(([k, v]) =>
+  (config.value?.cut_silence || !['silence_db', 'silence_seconds', 'padding'].includes(k)) && data.value?.[k as keyof Config] !== v))
 const fields = [
   { key: 'silence_db', name: '静音阈值', unit: 'dB', min: -80, max: -10, detail: '音量低于此值视为静音。' },
   { key: 'silence_seconds', name: '最短静音时长', unit: '秒', min: 1, max: 120, detail: '静音持续达到此时长才剪除。' },
@@ -57,9 +58,13 @@ async function save() {
           <section class="panel">
             <h2 class="row"><Radio :size="20" />默认录制参数</h2>
             <label class="between setting">
-              <span class="grow">优先录制画质<small>已单独设置画质的直播间沿用各自的选择。</small></span>
+              <span class="grow">录制画质<small>回放最高保存为所选分辨率。原画保留直播源分辨率，低清画面不会放大。可在直播监控中单独设置。</small></span>
               <Quality :value="config.quality" @change="edit({quality: $event})" />
             </label>
+            <div class="between setting">
+              <span class="grow">保留原片<small>录制时会暂存直播源，画质可能高于回放。关闭后，新录制的原片会在归档校验通过后删除，历史原片不受影响。</small></span>
+              <Switch label="保留原片" :on="config.keep_original" @toggle="edit({keep_original: $event})" />
+            </div>
             <div class="between setting">
               <span class="grow">默认保存弹幕<small>{{ status?.engine === 'legacy' ? '旧版引擎仅支持 B 站弹幕。' : 'B 站与抖音均可保存弹幕；可在直播监控中单独调整。' }}</small></span>
               <Switch label="默认保存弹幕" :on="config.danmaku" @toggle="edit({danmaku: $event})" />
@@ -67,10 +72,15 @@ async function save() {
           </section>
           <section class="panel">
             <h2 class="row"><SlidersHorizontal :size="20" />剪辑与播放</h2>
+            <div class="between setting">
+              <span class="grow">自动剪除静音<small>关闭后保留整场直播，包括长时间的静音片段。</small></span>
+              <Switch label="自动剪除静音" :on="config.cut_silence" @toggle="edit({cut_silence: $event})" />
+            </div>
             <label v-for="f in fields" :key="f.key" class="setting between">
               <span class="grow">{{ f.name }}<small>{{ f.detail }}</small></span>
               <span class="row">
                 <input class="field" type="number" :value="config[f.key]" :min="f.min" :max="f.max" required step="any"
+                  :disabled="!config.cut_silence && f.key !== 'speed'"
                   @input="edit({[f.key]: ($event.target as HTMLInputElement).valueAsNumber})" />
                 <span class="muted unit">{{ f.unit }}</span>
               </span>
@@ -79,8 +89,12 @@ async function save() {
           <section class="panel">
             <h2 class="row"><Sparkles :size="20" />学习资料</h2>
             <div class="between setting">
-              <span class="grow">自动生成 AI 总结<small>按录播内容整理章节、要点和问答。关闭后仍会转写字幕和文稿。</small></span>
-              <Switch label="自动生成 AI 总结" :on="config.ai" @toggle="edit({ai:$event})" />
+              <span class="grow">自动生成字幕和文稿<small>关闭后跳过语音识别和 AI 总结。以后仍可在「处理任务」中为单场回放生成资料。</small></span>
+              <Switch label="自动生成字幕和文稿" :on="config.transcribe" @toggle="edit($event ? {transcribe: true} : {transcribe: false, ai: false})" />
+            </div>
+            <div class="between setting">
+              <span class="grow">自动生成 AI 总结<small>{{ config.transcribe ? '根据文稿整理章节、要点和问答。关闭后仍会生成字幕和文稿。' : '请先开启「自动生成字幕和文稿」。' }}</small></span>
+              <Switch label="自动生成 AI 总结" :disabled="!config.transcribe" :on="config.transcribe && config.ai" @toggle="edit({ai:$event})" />
             </div>
           </section>
         </fieldset>
@@ -131,6 +145,7 @@ h2 svg { color: var(--accent) }
 .setting + .setting { padding-top: 16px; border-top: 1px solid var(--line) }
 small { display: block; font-size: 13px; color: var(--muted); margin-top: 3px }
 input { width: 90px }
+input:disabled { opacity: .55 }
 .unit { width: 20px }
 p, progress { margin-top: 14px }
 .page-head p { margin-top: 3px }

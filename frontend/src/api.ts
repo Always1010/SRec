@@ -29,6 +29,7 @@ export interface Room {
   auto: boolean
   danmaku: boolean
   quality: string
+  inherit_quality: boolean
   avatar: string
   connected?: boolean | null
   recording_seconds?: number | null
@@ -44,15 +45,20 @@ export interface Job {
   error: string
   updated_at: string
   video_id: string | null
+  has_transcript: boolean
+  originals_removed: boolean
 }
 export interface Config {
   quality: string
+  keep_original: boolean
   danmaku: boolean
+  cut_silence: boolean
   silence_db: number
   silence_seconds: number
   padding: number
   paused: boolean
   speed: number
+  transcribe: boolean
   ai: boolean
   archive: string
   model: string

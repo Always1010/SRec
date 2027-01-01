@@ -128,7 +128,7 @@ function record(r: Room) {
 
 <template>
   <div class="between page-head">
-    <div><h1>直播监控</h1><p class="muted small">B 站与抖音 · 自动监控，录制后进入学习流程</p></div>
+    <div><h1>直播监控</h1><p class="muted small">在这里单独设置各直播间的录制画质，或跟随<a class="link" href="#/settings">默认设置</a>。</p></div>
     <button class="icon" title="刷新直播状态" aria-label="刷新直播状态" :disabled="busy" @click="refreshAll"><RefreshCw /></button>
   </div>
   <section class="panel engine-overview" aria-label="录制引擎与直播间概览">
@@ -243,7 +243,7 @@ function record(r: Room) {
           <span>保存弹幕 <span class="muted small">{{ legacy && r.platform === 'douyin' ? '旧引擎仅音视频' : danmakuState(r) }}</span></span>
           <Switch :label="'保存' + (r.platform === 'douyin' ? '抖音' : 'B 站') + '弹幕'" :on="r.danmaku" :disabled="busy || (legacy && r.platform === 'douyin')" @toggle="edit(r, { danmaku: $event })" />
         </div>
-        <label class="between param">优先录制画质<Quality :value="r.quality" :disabled="busy" @change="edit(r, { quality: $event })" /></label>
+        <label class="between param">录制画质<Quality room :value="r.quality" :inherited="r.inherit_quality" :disabled="busy" @change="edit(r, { quality: $event })" /></label>
         <div class="between controls">
           <button class="icon" :disabled="busy || r.recording" :title="r.recording ? '请先停止录制' : '移除直播间'" aria-label="移除直播间" @click="remove(r)"><Trash2 /></button>
           <button class="icon" :disabled="busy || (!r.recording && !r.live)" :title="r.recording ? '停止本次录制' : r.live ? '开始手动录制' : '开播后可手动录制'" :aria-label="r.recording ? '停止本次录制' : '开始手动录制'" @click="record(r)">

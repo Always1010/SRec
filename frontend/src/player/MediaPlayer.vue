@@ -40,7 +40,7 @@ const expanded = ref(false)
 const full = ref(false)
 const pip = !!document.pictureInPictureEnabled
 const panel = ref<'播放' | '弹幕' | '字幕' | '倍速' | ''>('')
-const tabs = ['播放', '弹幕', '字幕'] as const
+const tabs = (['播放', '弹幕', '字幕'] as const).filter(tab => tab !== '字幕' || props.detail.segments.length)
 const start = ref<number>()
 const end = ref<number>()
 const hint = ref('')
@@ -257,7 +257,7 @@ function key(e: KeyboardEvent) {
     case 'm': mute(); break
     case 'f': void screenMode(); break
     case 'd': prefs.show = !prefs.show; break
-    case 'c': prefs.subtitles = !prefs.subtitles; break
+    case 'c': if (props.detail.segments.length) prefs.subtitles = !prefs.subtitles; break
     case '[': case ']': changeSpeed(speed.value + (e.key === '[' ? -.25 : .25)); break
     default: return
   }
@@ -337,7 +337,7 @@ defineExpose({ seek, notify })
           <span class="name">{{ chapter?.title }}</span>
           <Action label="播放速度" class="rate" @click="open('倍速')">{{ actualSpeed }}×</Action>
           <Action :label="prefs.show ? '关闭弹幕 (D)' : '开启弹幕 (D)'" :class="{on: prefs.show}" @click="prefs.show = !prefs.show"><b class="dan">弹</b></Action>
-          <Action class="desk" :label="prefs.subtitles ? '关闭字幕 (C)' : '开启字幕 (C)'" :class="{on: prefs.subtitles}" @click="prefs.subtitles = !prefs.subtitles"><Captions /></Action>
+          <Action v-if="detail.segments.length" class="desk" :label="prefs.subtitles ? '关闭字幕 (C)' : '开启字幕 (C)'" :class="{on: prefs.subtitles}" @click="prefs.subtitles = !prefs.subtitles"><Captions /></Action>
           <Action label="播放设置" @click="open('播放')"><Settings2 /></Action>
           <Action v-if="pip" class="wide" label="画中画" @click="picture"><PictureInPicture2 /></Action>
           <Action v-if="!full" class="desk" :label="expanded ? '退出网页全屏' : '网页全屏'" @click="pageMode"><RectangleHorizontal /></Action>
@@ -357,6 +357,7 @@ defineExpose({ seek, notify })
         <button v-for="n in speeds" :key="n" :class="{on: actualSpeed === n}" :aria-pressed="actualSpeed === n" @click="changeSpeed(n)">{{ n }}×</button>
       </div>
       <template v-else-if="panel === '播放'">
+        <p v-if="detail.width && detail.height">回放分辨率 {{ detail.width }} × {{ detail.height }}</p>
         <button class="setting" @click="mark"><Repeat />{{ start === undefined ? '设置循环起点 A' : end === undefined ? '设置循环终点 B' : '取消循环' }}<small v-if="start !== undefined">{{ clock(start) }} – {{ end !== undefined ? clock(end) : '…' }}</small></button>
         <button v-if="start !== undefined && end === undefined" class="setting" @click="start = undefined">清除起点</button>
         <label>长按倍速 {{ prefs.holdRate }}×<input type="range" v-model.number="prefs.holdRate" min="2" max="3" step=".5" /></label>
@@ -364,7 +365,7 @@ defineExpose({ seek, notify })
         <button v-if="pip" class="setting" @click="picture"><PictureInPicture2 />画中画</button>
         <button v-if="!full" class="setting" @click="pageMode"><RectangleHorizontal />{{ expanded ? '退出网页全屏' : '网页全屏' }}</button>
         <p>左右滑动定位，左侧上下滑动调亮度，右侧调音量。长按 {{ prefs.holdRate }}×，双击两侧快进或后退 10 秒，中间播放或暂停。</p>
-        <p class="desk">空格 播放 · ← → 定位 · ↑ ↓ 音量 · [ ] 变速 · F 全屏 · D 弹幕 · C 字幕</p>
+        <p class="desk">空格 播放 · ← → 定位 · ↑ ↓ 音量 · [ ] 变速 · F 全屏 · D 弹幕<template v-if="detail.segments.length"> · C 字幕</template></p>
       </template>
       <template v-else-if="panel === '弹幕'">
         <label>显示弹幕<input type="checkbox" v-model="prefs.show" /></label>

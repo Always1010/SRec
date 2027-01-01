@@ -44,6 +44,12 @@ const stats = computed(() => {
 })
 const job = computed(() => data.value?.jobs.find(j => j.status === 'running') || data.value?.jobs.find(j => j.status !== 'done'))
 const summary = computed(() => data.value?.videos.filter(v => v.summary && v.src).slice(0, 3))
+const materials = computed(() => {
+  const { config, health } = data.value!
+  if (!config.transcribe) return '已关闭自动转写和总结'
+  if (!health.whisper || (config.ai && !health.model)) return '检查本地模型状态'
+  return config.ai ? '转写字幕，提炼重点与问答' : '仅生成字幕和文稿'
+})
 function favorite(v: Recording) {
   mutate(() => api('videos/' + encodeURIComponent(v.id), 'PATCH', { favorite: !v.favorite }))
 }
@@ -99,7 +105,7 @@ function favorite(v: Recording) {
           <div v-else class="panel empty reel">
             <Clapperboard aria-hidden="true" />
             <h3>{{ job && ['failed', 'review'].includes(job.status) ? '有任务需要检查' : job ? '录播正在整理中' : '还没有录播' }}</h3>
-            <p class="muted">录制完成后，可在这里回看直播、查看文稿和总结。</p>
+            <p class="muted">视频处理完成后，可在这里回看直播。</p>
             <a href="#/jobs" class="link">查看处理任务<ArrowRight :size="15" /></a>
           </div>
         </section>
@@ -116,8 +122,8 @@ function favorite(v: Recording) {
           <div v-else class="panel steps">
             <a v-for="(step, i) in [
               ['录制直播', counts?.recording ? `正在录制 ${counts.recording} 个直播间` : '管理直播间与画质', 'rooms'],
-              ['整理视频', data.config.paused ? '任务队列已暂停' : job?.stage || '剪去静音，校准弹幕时间', 'jobs'],
-              ['生成文稿与总结', !data.config.ai ? '仅转写字幕与文稿' : !data.health.whisper || !data.health.model ? '检查本地模型状态' : '转写字幕，提炼重点与问答', 'settings']
+              ['整理视频', data.config.paused ? '任务队列已暂停' : job?.stage || (data.config.cut_silence ? '剪去静音，生成回放' : '保留完整时长，生成回放'), 'jobs'],
+              ['字幕、文稿与总结', materials, 'settings']
             ]" :key="i" class="row" :href="'#/' + step[2]">
               <span>0{{ i + 1 }}</span>
               <div class="grow"><h3>{{ step[0] }}</h3><p class="small muted">{{ step[1] }}</p></div>

@@ -3,6 +3,8 @@ export interface Comment extends Timed { text: string, color: string, mode: numb
 export interface Note extends Timed { id: string, text: string }
 export interface VideoDetail {
   id: string
+  width?: number
+  height?: number
   title: string
   owner: string
   room_id: number

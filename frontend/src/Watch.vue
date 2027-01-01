@@ -186,6 +186,7 @@ onBeforeUnmount(() => {
           <span class="owner">{{ detail.owner }}</span>
           <span>{{ date(detail.started_at) }}</span>
           <span>{{ clock(detail.duration) }}</span>
+          <span v-if="detail.width && detail.height">{{ detail.width }} × {{ detail.height }}</span>
           <span v-if="detail.status === 'processing'">资料生成中</span>
           <span class="percent">已看 {{ percent }}%</span>
         </div>
@@ -231,7 +232,7 @@ header .watch-action.favorite { color: var(--accent) }
 .main { min-width: 0; overflow: auto; scrollbar-width: thin }
 .grip { display: grid; place-items: center; color: var(--muted); cursor: ew-resize; touch-action: none }
 .grip:hover { color: var(--accent) }
-.info { gap: 16px; padding: 14px 4px; color: var(--muted); font-size: 13px }
+.info { flex-wrap: wrap; gap: 6px 16px; padding: 14px 4px; color: var(--muted); font-size: 13px }
 .owner { color: var(--text); font-weight: 600; font-size: 15px }
 .percent { color: var(--accent); margin-left: auto }
 .chapters { gap: 10px; overflow: auto; padding: 2px 0 10px; scrollbar-width: thin }

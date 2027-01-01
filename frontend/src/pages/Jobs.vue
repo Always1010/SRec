@@ -22,13 +22,18 @@ const modes = reactive<Record<string, string>>({})
 function pause(paused: boolean) {
   mutate(() => api('settings', 'PATCH', { paused }))
 }
-function defaultMode(job: Job) {
-  return job.video_id && job.status === 'done' ? 'summary' : 'all'
+function selectedMode(job: Job) {
+  if (!job.video_id) return 'all'
+  const mode = modes[job.id]
+  if (mode === 'all' && !job.originals_removed) return 'all'
+  if (mode === 'subtitle' || !job.has_transcript) return 'subtitle'
+  return 'summary'
 }
 function retry(job: Job) {
-  const mode = modes[job.id] || defaultMode(job)
+  const mode = selectedMode(job)
   mutate(async () => {
     await api('jobs/' + encodeURIComponent(job.id) + '/retry', 'POST', { mode })
+    delete modes[job.id]
     tab.value = tabs[1]
   })
 }
@@ -70,13 +75,16 @@ function retry(job: Job) {
         <p v-if="job.error" class="error small">{{ job.error }}</p>
         <div class="actions controls">
           <a v-if="job.video_id" class="link" :href="watchUrl(job.video_id)"><Play :size="14" />观看录播</a>
-          <div v-if="['done','failed','review'].includes(job.status)" class="row">
-            <select :value="modes[job.id] || defaultMode(job)" aria-label="重试范围" @change="modes[job.id] = ($event.target as HTMLSelectElement).value">
-              <option v-if="job.video_id" value="summary">重新生成总结</option>
-              <option v-if="job.video_id" value="subtitle">重新转写字幕</option>
-              <option value="all">从原视频重试</option>
+          <div v-if="['done','failed','review'].includes(job.status) && (job.video_id || !job.originals_removed)" class="row">
+            <select :value="selectedMode(job)" aria-label="处理内容" @change="modes[job.id] = ($event.target as HTMLSelectElement).value">
+              <option v-if="job.video_id" value="subtitle">{{ job.has_transcript ? '重新生成' : '生成' }}字幕和文稿</option>
+              <option v-if="job.video_id" value="summary" :disabled="!job.has_transcript">{{ job.has_transcript ? '生成 AI 总结' : 'AI 总结需先生成文稿' }}</option>
+              <option v-if="!job.originals_removed" value="all">从原视频重试</option>
             </select>
-            <button class="btn light" :disabled="busy" @click="retry(job)"><RotateCw :size="15" />重试</button>
+            <button class="btn light" :disabled="busy" @click="retry(job)">
+              <template v-if="selectedMode(job) === 'all'"><RotateCw :size="15" />重试</template>
+              <template v-else><Play :size="15" />开始</template>
+            </button>
           </div>
         </div>
       </article>
@@ -94,7 +102,8 @@ article p { margin-top: 7px }
 article span.error { color: var(--danger) }
 article span.warn { color: var(--warning) }
 .controls:not(:empty) { margin-top: 16px }
-.controls > div { margin-left: auto }
+.controls > div { margin-left: auto; max-width: 100% }
+.controls .btn { flex: none }
 @media(max-width: 420px) {
   .controls > div { margin-left: 0 }
   .site .tabs > button { padding-inline: 8px }

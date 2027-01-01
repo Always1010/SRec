@@ -11,7 +11,8 @@ const emit = defineEmits<{
   seek: [time: number], remove: [id: string], save: [text: string, time: number], reload: []
 }>()
 const tabs = ['总结', '文稿', '章节', '问答', '弹幕', '笔记'] as const
-const tab = ref<typeof tabs[number]>(props.detail.summary || props.detail.points.length || props.detail.notes_md ? '总结' : '文稿')
+const hasSummary = props.detail.summary || props.detail.points.length || props.detail.notes_md
+const tab = ref<typeof tabs[number]>(hasSummary ? '总结' : props.detail.segments.length ? '文稿' : props.detail.danmaku.length ? '弹幕' : '笔记')
 const query = ref('')
 const keyword = computed(() => query.value.trim().toLocaleLowerCase())
 const original = ref(false)
@@ -149,7 +150,10 @@ defineExpose({ saved, showNotes })
             <component v-for="(line,i) in summaryLines" :key="i" :is="line.heading ? 'h3' : 'p'">{{ line.text }}</component>
           </details>
         </div>
-        <div v-else class="empty"><Sparkles />暂无总结，可先查看文稿</div>
+        <div v-else class="empty">
+          <Sparkles />{{ detail.segments.length ? '暂无总结，可根据文稿生成。' : '生成总结前，请先生成字幕和文稿。' }}
+          <a href="#/jobs">查看处理任务</a>
+        </div>
       </template>
       <template v-else-if="isStream">
         <button v-for="(item,i) in rows" :key="i" class="line" :class="{ current: i === currentIndex }"
@@ -157,7 +161,10 @@ defineExpose({ saved, showNotes })
           <time>{{ clock(item.time) }}</time>
           <span><strong v-if="item.user">{{ item.user }} </strong><template v-for="(part,j) in match(item.text)" :key="j"><mark v-if="j % 2">{{ part }}</mark><template v-else>{{ part }}</template></template></span>
         </button>
-        <div v-if="!rows.length" class="empty"><FileText />{{ keyword ? '没有找到相关内容' : '这场录播暂无' + tab }}</div>
+        <div v-if="!rows.length" class="empty">
+          <FileText />{{ keyword ? '没有找到相关内容' : '这场录播暂无' + tab }}
+          <a v-if="tab === '文稿' && !keyword" href="#/jobs">前往处理任务生成字幕和文稿</a>
+        </div>
         <footer v-if="total > 1">
           <button :disabled="page === 0" @click="jumpPage(page - 1)">上一页</button>
           {{ page + 1 }} / {{ total }}
@@ -249,6 +256,7 @@ article h3 { margin-top: 6px }
 summary, footer button { font-size: 13px; cursor: pointer; color: var(--accent) }
 .overview details { margin-top: 18px }
 .empty { display: flex; align-items: center; flex-direction: column; gap: 12px; color: var(--muted); padding: 45px 10px; text-align: center }
+.empty a { color: var(--accent) }
 footer { justify-content: space-between; padding: 15px; color: var(--muted); font-size: 12px }
 .editor { margin: 15px 16px 0; border: 1px solid var(--line); background: var(--bg); padding: 9px 10px 5px; border-radius: 12px }
 textarea { display: block; width: 100%; min-height: 38px; resize: vertical; background: none; border: none; outline: 0 }
