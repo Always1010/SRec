@@ -81,4 +81,4 @@ rust-srec 只监听 `127.0.0.1:12555`，服务以独立设备视图执行 CPU �
 
 重建索引会读取归档中的场次元数据，保留已有进度，无法找回丢失的笔记和收藏。若要回退数据库，先停止全部服务，移走并保留 `../runtime/library.sqlite3` 及同名的 `-wal`、`-shm` 文件（如有），将快照复制为 `../runtime/library.sqlite3`，再重建索引并启动服务。
 
-[接口约定](../contracts/api.md) · [开发约定](../AGENTS.md) · [录播姬构建与升级](../recorder/README.md)
+[接口约定](../contracts/api.md) · [开发约定](../AGENTS.md) · [旧版录播姬源码及构建说明](https://github.com/Always1010/SRec/tree/beb6694b6ba7d8afb927a9e30c32f8210276ad31/recorder)

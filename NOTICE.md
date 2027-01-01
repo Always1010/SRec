@@ -17,7 +17,7 @@ Copyright (c) 2025 the rust-srec project authors
 Copyright © 2018-2026 Genteure。原项目及贡献者保留其权利。
 
 - [上游仓库](https://github.com/BililiveRecorder/BililiveRecorder) · [v2.20.0 对应提交](https://github.com/BililiveRecorder/BililiveRecorder/tree/a27640a33bcc35e09c76111c14e1d3627805e483) · [上游 GPL 第 3 版许可](https://github.com/BililiveRecorder/BililiveRecorder/blob/v2.20.0/LICENSE)
-- 2026-12-26，LiveStudy 贡献者对命令行录制服务进行源码集成和修改。保留 Core、Flv、Web、Cli 和 Cli 所需的 ToolBox。调整构建与版本标识，改用 LiveStudy 管理界面，增加每个直播间的成功检查时间。此版本由 SRec 维护，未经上游官方发布或背书。
+- 2026-12-26，LiveStudy 贡献者对命令行录制服务进行源码集成和修改。保留 Core、Flv、Web、Cli 和 Cli 所需的 ToolBox。调整构建与版本标识，改用 LiveStudy 管理界面，增加每个直播间的成功检查时间。此历史版本未经上游官方发布或背书。[对应源码与构建脚本](https://github.com/Always1010/SRec/tree/beb6694b6ba7d8afb927a9e30c32f8210276ad31) 保留在 Git 历史中。自 2027-01-01 起新安装使用 rust-srec，当前源码不再内嵌录播姬。
 - Core 的 StreamExtensions.cs 包含改编自 [.NET Runtime](https://github.com/dotnet/runtime/blob/8a52f1e948b6f22f418817ec1068f07b8dae2aa5/src/libraries/System.Private.CoreLib/src/System/IO/Stream.cs) 的代码，保留其 [MIT 许可](licenses/dotnet-runtime.txt)。
 
 ## 其他组件
